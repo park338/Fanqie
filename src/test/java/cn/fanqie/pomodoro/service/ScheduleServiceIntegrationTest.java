@@ -134,6 +134,23 @@ class ScheduleServiceIntegrationTest {
                 .containsExactly("Today", "Tomorrow");
     }
 
+    @Test
+    void keepsTaskAssociationOnScheduleItem() {
+        var task = tasks.save(task("复习数据库"));
+
+        ScheduleItemDto created = scheduleService.create(new ScheduleUpsertRequest(
+                "复习第三章",
+                LocalDateTime.of(2026, 5, 26, 16, 0),
+                LocalDateTime.of(2026, 5, 26, 16, 25),
+                ScheduleStatus.PLANNED,
+                ScheduleSource.USER,
+                task.getId(),
+                null
+        ));
+
+        assertThat(created.taskId()).isEqualTo(task.getId());
+    }
+
     private ScheduleUpsertRequest request(String title, int startHour, int startMinute, int endHour, int endMinute) {
         return new ScheduleUpsertRequest(
                 title,
@@ -158,6 +175,19 @@ class ScheduleServiceIntegrationTest {
         entity.setCreatedAt(now);
         entity.setUpdatedAt(now);
         scheduleItems.save(entity);
+    }
+
+    private cn.fanqie.pomodoro.entity.TaskEntity task(String title) {
+        var task = new cn.fanqie.pomodoro.entity.TaskEntity();
+        task.setTitle(title);
+        task.setEstimatedPomodoros(2);
+        task.setCompletedPomodoros(0);
+        task.setDone(false);
+        task.setActive(true);
+        task.setSortOrder(0);
+        task.setCreatedAt(LocalDateTime.of(2026, 5, 26, 14, 0));
+        task.setUpdatedAt(LocalDateTime.of(2026, 5, 26, 14, 0));
+        return task;
     }
 
     static class MutableTestClock extends Clock {

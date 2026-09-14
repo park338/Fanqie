@@ -10,10 +10,5 @@ frontend/*.log
 src/main/resources/application-local.yml
 .env
 .env.*
-.env.example
-
-# Local Docker deployment files are kept off GitHub for this repo.
-Dockerfile
-docker-compose.yml
-docker-compose.*.yml
-.dockerignore
+!.env.example
+!docker-compose.override.example.yml

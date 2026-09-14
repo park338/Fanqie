@@ -133,6 +133,7 @@ public class ScheduleService {
                 entity.getStatus(),
                 entity.getSource(),
                 task == null ? null : task.getId(),
+                task == null ? null : task.getTitle(),
                 entity.getNotes()
         );
     }

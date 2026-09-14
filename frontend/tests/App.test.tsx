@@ -76,7 +76,8 @@ describe('App', () => {
             ...item,
             id: 99 + mockScheduleItems.length,
             status: 'PLANNED',
-            source: item.source ?? 'AGENT'
+            source: item.source ?? 'AGENT',
+            taskTitle: item.taskId === 1 ? '写代码' : null
           };
           mockScheduleItems.push(created);
           return json(created);
@@ -151,6 +152,10 @@ describe('App', () => {
               done: false,
               active: true,
               sortOrder: 0,
+              course: '软件工程',
+              taskType: '项目',
+              priority: 1,
+              dueDate: '2026-06-10',
               createdAt: '2026-05-26T10:00:00',
               updatedAt: '2026-05-26T10:00:00'
             }
@@ -183,7 +188,7 @@ describe('App', () => {
 
     expect(await screen.findByText('25:00')).toBeInTheDocument();
     expect(screen.getAllByDisplayValue('写代码')[0]).toBeInTheDocument();
-    expect(screen.queryByText('写代码')).not.toBeInTheDocument();
+    expect(screen.getByRole('option', { name: '写代码' })).toBeInTheDocument();
     expect(screen.getByText('今日番茄')).toBeInTheDocument();
   });
 
@@ -228,6 +233,40 @@ describe('App', () => {
       expect(fetch).toHaveBeenCalledWith('/api/tasks', expect.objectContaining({ method: 'POST' }));
     });
   });
+
+  it('adds student planning metadata and task association to a schedule', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await waitForHomeReady();
+
+    await user.click(screen.getByRole('button', { name: '补充课程、类型和截止日期' }));
+    await user.type(screen.getByPlaceholderText('所属课程'), '数据库原理');
+    await user.type(screen.getByPlaceholderText('任务类型，如复习'), '复习');
+    await user.selectOptions(screen.getByLabelText('优先级'), '1');
+    await user.clear(screen.getByLabelText('截止日期'));
+    await user.type(screen.getByLabelText('截止日期'), '2026-06-08');
+    await user.click(screen.getByPlaceholderText('输入任务'));
+    await user.type(screen.getByPlaceholderText('输入任务'), '复习数据库');
+    await user.click(screen.getByTitle('新增任务'));
+
+    await waitFor(() => {
+      expect(fetch).toHaveBeenCalledWith('/api/tasks', expect.objectContaining({
+        method: 'POST',
+        body: expect.stringContaining('数据库原理')
+      }));
+    });
+
+    await user.type(screen.getByPlaceholderText('安排标题'), '复习第三章');
+    await user.selectOptions(screen.getByLabelText('关联任务'), '1');
+    await user.click(screen.getByRole('button', { name: '加入' }));
+
+    await waitFor(() => {
+      expect(fetch).toHaveBeenCalledWith('/api/schedule', expect.objectContaining({
+        method: 'POST',
+        body: expect.stringContaining('"taskId":1')
+      }));
+    });
+  }, 12000);
 
   it('switches the idle timer mode before starting', async () => {
     const user = userEvent.setup();
@@ -285,6 +324,7 @@ describe('App', () => {
 
   it('creates a time master plan and adds a daily plan to the home schedule', async () => {
     const user = userEvent.setup();
+    vi.setSystemTime(new Date('2026-06-01T12:00:00'));
     render(<App />);
 
     await waitForHomeReady();
@@ -333,6 +373,7 @@ describe('App', () => {
     await user.click(screen.getByRole('button', { name: '首页' }));
     expect(await screen.findByText('06/02 · 09:00 - 10:30')).toBeInTheDocument();
     expect(screen.getByText('作品集：补齐项目说明')).toBeInTheDocument();
+    vi.useRealTimers();
   }, 12000);
 
   it('animates the time master progress bar toward the next step', async () => {

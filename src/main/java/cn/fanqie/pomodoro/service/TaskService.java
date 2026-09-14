@@ -39,6 +39,10 @@ public class TaskService {
         entity.setDone(false);
         entity.setActive(tasks.count() == 0);
         entity.setSortOrder((int) tasks.count());
+        entity.setCourse(normalizeOptional(request.course()));
+        entity.setTaskType(normalizeOptional(request.taskType()));
+        entity.setPriority(request.priority());
+        entity.setDueDate(request.dueDate());
         entity.setCreatedAt(now);
         entity.setUpdatedAt(now);
         return toDto(tasks.save(entity));
@@ -62,6 +66,10 @@ public class TaskService {
         if (request.sortOrder() != null) {
             entity.setSortOrder(request.sortOrder());
         }
+        if (request.course() != null) entity.setCourse(normalizeOptional(request.course()));
+        if (request.taskType() != null) entity.setTaskType(normalizeOptional(request.taskType()));
+        if (request.priority() != null) entity.setPriority(request.priority());
+        if (request.dueDate() != null) entity.setDueDate(request.dueDate());
         if (Boolean.TRUE.equals(request.active())) {
             setActiveInternal(entity);
         } else if (Boolean.FALSE.equals(request.active())) {
@@ -131,6 +139,10 @@ public class TaskService {
                 entity.isDone(),
                 entity.isActive(),
                 entity.getSortOrder(),
+                entity.getCourse(),
+                entity.getTaskType(),
+                entity.getPriority(),
+                entity.getDueDate(),
                 entity.getCreatedAt(),
                 entity.getUpdatedAt()
         );
@@ -161,6 +173,12 @@ public class TaskService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "任务名称不能为空");
         }
         return value;
+    }
+
+    private String normalizeOptional(String value) {
+        if (value == null) return null;
+        String normalized = value.trim();
+        return normalized.isBlank() ? null : normalized;
     }
 
     private LocalDateTime now() {

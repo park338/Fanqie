@@ -1,0 +1,14 @@
+.git
+.codex-run-logs
+.idea
+target
+.env
+.env.*
+!.env.example
+frontend/node_modules
+frontend/dist
+frontend/.vite
+frontend/tsconfig.tsbuildinfo
+frontend/vite.err.log
+frontend/vite.out.log
+*.log

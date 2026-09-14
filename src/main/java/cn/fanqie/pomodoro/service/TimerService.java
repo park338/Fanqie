@@ -141,6 +141,16 @@ public class TimerService {
         return getOrCreateState().getSessionId();
     }
 
+    @Transactional
+    public synchronized TimerStateDto startForTask(Long taskId) {
+        TimerStateEntity state = getOrCreateState();
+        if (state.getStatus() == TimerRunStatus.PLAYING) {
+            return toDto(state, "已经在专注中。");
+        }
+        taskService.setActive(taskId);
+        return start(new TimerStartRequest(TimerMode.POMODORO));
+    }
+
     private TimerStateDto toDto(TimerStateEntity state, String hint) {
         int remaining = remainingSeconds(state);
         TaskEntity activeTask = taskService.activeTaskOrNull();

@@ -7,6 +7,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.LocalDateTime;
+import java.time.LocalDate;
 
 @Entity
 @Table(name = "tasks")
@@ -32,6 +33,17 @@ public class TaskEntity {
 
     @Column(nullable = false)
     private int sortOrder;
+
+    @Column(length = 120)
+    private String course;
+
+    @Column(length = 32)
+    private String taskType;
+
+    @Column(nullable = false)
+    private int priority;
+
+    private LocalDate dueDate;
 
     @Column(nullable = false)
     private LocalDateTime createdAt;
@@ -90,6 +102,15 @@ public class TaskEntity {
     public void setSortOrder(int sortOrder) {
         this.sortOrder = sortOrder;
     }
+
+    public String getCourse() { return course; }
+    public void setCourse(String course) { this.course = course; }
+    public String getTaskType() { return taskType; }
+    public void setTaskType(String taskType) { this.taskType = taskType; }
+    public int getPriority() { return priority; }
+    public void setPriority(int priority) { this.priority = priority; }
+    public LocalDate getDueDate() { return dueDate; }
+    public void setDueDate(LocalDate dueDate) { this.dueDate = dueDate; }
 
     public LocalDateTime getCreatedAt() {
         return createdAt;

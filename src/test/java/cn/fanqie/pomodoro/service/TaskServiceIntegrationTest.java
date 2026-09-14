@@ -3,6 +3,7 @@ package cn.fanqie.pomodoro.service;
 import cn.fanqie.pomodoro.dto.ApiDtos.CreateTaskRequest;
 import cn.fanqie.pomodoro.dto.ApiDtos.TaskDto;
 import cn.fanqie.pomodoro.dto.ApiDtos.UpdateTaskRequest;
+import java.time.LocalDate;
 import cn.fanqie.pomodoro.repository.AgentConversationRepository;
 import cn.fanqie.pomodoro.repository.AgentPlanDraftRepository;
 import cn.fanqie.pomodoro.repository.InterruptionRepository;
@@ -54,8 +55,8 @@ class TaskServiceIntegrationTest {
 
     @Test
     void createsFirstTaskAsActiveAndCanSwitchActiveTask() {
-        TaskDto first = taskService.create(new CreateTaskRequest("写需求文档", 2));
-        TaskDto second = taskService.create(new CreateTaskRequest("实现接口", 4));
+        TaskDto first = taskService.create(new CreateTaskRequest("写需求文档", 2, "软件工程", "作业", 2, LocalDate.of(2026, 6, 10)));
+        TaskDto second = taskService.create(new CreateTaskRequest("实现接口", 4, "软件工程", "项目", 1, LocalDate.of(2026, 6, 12)));
 
         assertThat(first.active()).isTrue();
         assertThat(second.active()).isFalse();
@@ -67,5 +68,22 @@ class TaskServiceIntegrationTest {
         assertThat(all).filteredOn(TaskDto::active).singleElement()
                 .extracting(TaskDto::title)
                 .isEqualTo("实现接口");
+    }
+
+    @Test
+    void createsTaskWithStudentPlanningMetadata() {
+        TaskDto task = taskService.create(new CreateTaskRequest(
+                "复习数据库",
+                3,
+                "数据库原理",
+                "复习",
+                1,
+                LocalDate.of(2026, 6, 8)
+        ));
+
+        assertThat(task.course()).isEqualTo("数据库原理");
+        assertThat(task.taskType()).isEqualTo("复习");
+        assertThat(task.priority()).isEqualTo(1);
+        assertThat(task.dueDate()).isEqualTo(LocalDate.of(2026, 6, 8));
     }
 }

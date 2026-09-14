@@ -43,3 +43,20 @@ npm run build
 ```
 
 如需验收完整链路，可启动前后端后在浏览器中手动验证“创建任务 -> 完成番茄 -> 小茄生成计划 -> 确认加入今日安排”。
+
+## Docker 部署
+
+远程服务器推荐使用 Docker Compose 同时启动应用和 MySQL。先复制示例环境变量，并把密码和可选的 DeepSeek Key 改成自己的值：
+
+```bash
+cp .env.example .env
+vim .env
+```
+
+然后构建并启动：
+
+```bash
+docker compose up -d --build
+docker compose ps
+```
+

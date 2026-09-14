@@ -1,0 +1,5 @@
+ALTER TABLE tasks
+    ADD COLUMN course VARCHAR(120) NULL,
+    ADD COLUMN task_type VARCHAR(32) NULL,
+    ADD COLUMN priority INT NOT NULL DEFAULT 2,
+    ADD COLUMN due_date DATE NULL;

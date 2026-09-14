@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -26,6 +27,11 @@ public class TimerController {
     @PostMapping("/start")
     public TimerStateDto start(@RequestBody(required = false) TimerStartRequest request) {
         return timer.start(request);
+    }
+
+    @PostMapping("/start/task/{taskId}")
+    public TimerStateDto startForTask(@PathVariable Long taskId) {
+        return timer.startForTask(taskId);
     }
 
     @PostMapping("/pause")

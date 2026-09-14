@@ -23,6 +23,10 @@ export interface Task {
   done: boolean;
   active: boolean;
   sortOrder: number;
+  course: string | null;
+  taskType: string | null;
+  priority: number;
+  dueDate: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -47,8 +51,11 @@ export interface ScheduleItem {
   status: ScheduleStatus;
   source: ScheduleSource;
   taskId: number | null;
+  taskTitle: string | null;
   notes: string | null;
 }
+
+export type ScheduleInput = Omit<ScheduleItem, 'id' | 'taskTitle'>;
 
 export interface Stats {
   completedPomodorosToday: number;

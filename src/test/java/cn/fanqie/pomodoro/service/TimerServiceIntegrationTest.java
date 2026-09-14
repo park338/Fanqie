@@ -75,4 +75,20 @@ class TimerServiceIntegrationTest {
         assertThat(taskService.list().getFirst().completedPomodoros()).isEqualTo(1);
         assertThat(completed.completedPomodorosToday()).isGreaterThanOrEqualTo(1);
     }
+
+    @Test
+    void startsFocusWithTheTaskChosenByItsSchedule() {
+        taskService.create(new CreateTaskRequest("先整理错题", 1));
+        var second = taskService.create(new CreateTaskRequest("复习数据库", 2));
+
+        TimerStateDto started = timerService.startForTask(second.id());
+
+        assertThat(started.mode()).isEqualTo(TimerMode.POMODORO);
+        assertThat(started.status()).isEqualTo(TimerRunStatus.PLAYING);
+        assertThat(started.activeTaskId()).isEqualTo(second.id());
+        assertThat(started.activeTaskTitle()).isEqualTo("复习数据库");
+        assertThat(timerSessions.findById(started.sessionId())).get()
+                .extracting(session -> session.getTask().getId())
+                .isEqualTo(second.id());
+    }
 }

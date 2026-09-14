@@ -4,6 +4,7 @@ import type {
   AgentPlanPreview,
   Interruption,
   ScheduleItem,
+  ScheduleInput,
   Settings,
   Stats,
   StatsTrend,
@@ -40,8 +41,8 @@ export const api = {
     request<Settings>('/api/settings', { method: 'PUT', body: JSON.stringify(settings) }),
 
   tasks: () => request<Task[]>('/api/tasks'),
-  createTask: (title: string, estimatedPomodoros: number) =>
-    request<Task>('/api/tasks', { method: 'POST', body: JSON.stringify({ title, estimatedPomodoros }) }),
+  createTask: (task: Omit<Task, 'id' | 'completedPomodoros' | 'done' | 'active' | 'sortOrder' | 'createdAt' | 'updatedAt'>) =>
+    request<Task>('/api/tasks', { method: 'POST', body: JSON.stringify(task) }),
   updateTask: (id: number, patch: Partial<Task>) =>
     request<Task>(`/api/tasks/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   deleteTask: (id: number) => request<void>(`/api/tasks/${id}`, { method: 'DELETE' }),
@@ -52,6 +53,8 @@ export const api = {
   timer: () => request<TimerState>('/api/timer'),
   startTimer: (mode?: TimerMode) =>
     request<TimerState>('/api/timer/start', { method: 'POST', body: JSON.stringify({ mode }) }),
+  startTimerForTask: (taskId: number) =>
+    request<TimerState>(`/api/timer/start/task/${taskId}`, { method: 'POST' }),
   pauseTimer: () => request<TimerState>('/api/timer/pause', { method: 'POST' }),
   resetTimer: () => request<TimerState>('/api/timer/reset', { method: 'POST' }),
   skipTimer: () => request<TimerState>('/api/timer/skip', { method: 'POST' }),
@@ -59,9 +62,9 @@ export const api = {
 
   scheduleToday: () => request<ScheduleItem[]>('/api/schedule/today'),
   scheduleUpcoming: (days = 14) => request<ScheduleItem[]>(`/api/schedule/upcoming?days=${days}`),
-  createSchedule: (item: Omit<ScheduleItem, 'id'>) =>
+  createSchedule: (item: ScheduleInput) =>
     request<ScheduleItem>('/api/schedule', { method: 'POST', body: JSON.stringify(item) }),
-  updateSchedule: (id: number, item: Omit<ScheduleItem, 'id'>) =>
+  updateSchedule: (id: number, item: ScheduleInput) =>
     request<ScheduleItem>(`/api/schedule/today/${id}`, { method: 'PATCH', body: JSON.stringify(item) }),
   deleteSchedule: (id: number) => request<void>(`/api/schedule/today/${id}`, { method: 'DELETE' }),
 

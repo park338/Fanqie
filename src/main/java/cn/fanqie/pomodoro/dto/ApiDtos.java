@@ -53,6 +53,10 @@ public final class ApiDtos {
             boolean done,
             boolean active,
             int sortOrder,
+            String course,
+            String taskType,
+            int priority,
+            LocalDate dueDate,
             LocalDateTime createdAt,
             LocalDateTime updatedAt
     ) {
@@ -60,8 +64,15 @@ public final class ApiDtos {
 
     public record CreateTaskRequest(
             @NotBlank @Size(max = 255) String title,
-            @Min(0) @Max(100) int estimatedPomodoros
+            @Min(0) @Max(100) int estimatedPomodoros,
+            @Size(max = 120) String course,
+            @Size(max = 32) String taskType,
+            @Min(1) @Max(3) int priority,
+            LocalDate dueDate
     ) {
+        public CreateTaskRequest(String title, int estimatedPomodoros) {
+            this(title, estimatedPomodoros, null, null, 2, null);
+        }
     }
 
     public record UpdateTaskRequest(
@@ -70,8 +81,15 @@ public final class ApiDtos {
             @Min(0) @Max(100) Integer completedPomodoros,
             Boolean done,
             Boolean active,
-            Integer sortOrder
+            Integer sortOrder,
+            @Size(max = 120) String course,
+            @Size(max = 32) String taskType,
+            @Min(1) @Max(3) Integer priority,
+            LocalDate dueDate
     ) {
+        public UpdateTaskRequest(String title, Integer estimatedPomodoros, Integer completedPomodoros, Boolean done, Boolean active, Integer sortOrder) {
+            this(title, estimatedPomodoros, completedPomodoros, done, active, sortOrder, null, null, null, null);
+        }
     }
 
     public record ReorderTasksRequest(@NotNull List<Long> taskIds) {
@@ -101,8 +119,21 @@ public final class ApiDtos {
             ScheduleStatus status,
             ScheduleSource source,
             Long taskId,
+            String taskTitle,
             String notes
     ) {
+        public ScheduleItemDto(
+                Long id,
+                String title,
+                LocalDateTime startAt,
+                LocalDateTime endAt,
+                ScheduleStatus status,
+                ScheduleSource source,
+                Long taskId,
+                String notes
+        ) {
+            this(id, title, startAt, endAt, status, source, taskId, null, notes);
+        }
     }
 
     public record ScheduleUpsertRequest(

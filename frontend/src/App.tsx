@@ -33,6 +33,7 @@ import type {
   Interruption,
   ScheduleBlock,
   ScheduleItem,
+  ScheduleInput,
   ScheduleStatus,
   Settings,
   Stats,
@@ -94,6 +95,8 @@ interface ChatMessage {
 }
 
 type AppPage = 'HOME' | 'TIME_MASTER';
+type ScheduleView = 'TODAY' | 'WEEK';
+type ScheduleDraft = ScheduleInput;
 
 interface TimeMasterQuestion<T extends keyof TimeMasterHabits> {
   id: T;
@@ -216,6 +219,25 @@ function formatScheduleDate(value: string) {
   return date.toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' });
 }
 
+function dateKey(value: string) {
+  return value.slice(0, 10);
+}
+
+function addLocalDays(value: string, days: number) {
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(year, month - 1, day + days);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function minutesBetween(startAt: string, endAt: string) {
+  const minutes = Math.round((new Date(endAt).getTime() - new Date(startAt).getTime()) / 60000);
+  return Number.isFinite(minutes) && minutes > 0 ? minutes : 0;
+}
+
+function taskPriorityLabel(priority: number) {
+  return priority === 1 ? '高优先级' : priority === 3 ? '低优先级' : '中优先级';
+}
+
 function durationLabel(startAt: string, endAt: string) {
   const start = new Date(startAt).getTime();
   const end = new Date(endAt).getTime();
@@ -227,7 +249,7 @@ function durationLabel(startAt: string, endAt: string) {
   return rest ? `${hours} 小时 ${rest} 分钟` : `${hours} 小时`;
 }
 
-function emptyScheduleForm(): Omit<ScheduleItem, 'id'> {
+function emptyScheduleForm(): ScheduleInput {
   const start = new Date();
   start.setMinutes(Math.ceil(start.getMinutes() / 5) * 5, 0, 0);
   const end = new Date(start.getTime() + 25 * 60000);
@@ -257,9 +279,15 @@ export default function App() {
   const [localRemaining, setLocalRemaining] = useState(defaultSettings.workMinutes * 60);
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [newTaskPomodoros, setNewTaskPomodoros] = useState(1);
-  const [scheduleForm, setScheduleForm] = useState<Omit<ScheduleItem, 'id'>>(emptyScheduleForm);
+  const [newTaskCourse, setNewTaskCourse] = useState('');
+  const [newTaskType, setNewTaskType] = useState('');
+  const [newTaskPriority, setNewTaskPriority] = useState(2);
+  const [newTaskDueDate, setNewTaskDueDate] = useState('');
+  const [taskFormExpanded, setTaskFormExpanded] = useState(false);
+  const [scheduleForm, setScheduleForm] = useState<ScheduleDraft>(emptyScheduleForm);
   const [editingScheduleId, setEditingScheduleId] = useState<number | null>(null);
-  const [scheduleEditForm, setScheduleEditForm] = useState<Omit<ScheduleItem, 'id'>>(emptyScheduleForm);
+  const [scheduleEditForm, setScheduleEditForm] = useState<ScheduleDraft>(emptyScheduleForm);
+  const [scheduleView, setScheduleView] = useState<ScheduleView>('WEEK');
   const [interruptionNote, setInterruptionNote] = useState('');
   const [scheduleNotice, setScheduleNotice] = useState<string | null>(null);
   const [timeMasterStep, setTimeMasterStep] = useState(0);
@@ -307,6 +335,26 @@ export default function App() {
     ? `${modeLabels[displayMode]}准备开始`
     : timer?.hint ?? '准备开始';
   const visibleWelcomeText = welcomeCopy.slice(0, welcomeTextLength);
+  const todayKey = toInputDate(new Date());
+  const scheduleEndKey = scheduleView === 'TODAY' ? todayKey : addLocalDays(todayKey, 6);
+  const visibleSchedule = schedule.filter((item) => {
+    const itemDate = dateKey(item.startAt);
+    return scheduleView === 'TODAY' ? itemDate === todayKey : itemDate >= todayKey && itemDate <= scheduleEndKey;
+  });
+  const scheduleGroups = Array.from(
+    visibleSchedule.reduce((groups, item) => {
+      const key = dateKey(item.startAt);
+      const items = groups.get(key) ?? [];
+      items.push(item);
+      groups.set(key, items);
+      return groups;
+    }, new Map<string, ScheduleItem[]>())
+  );
+  const plannedMinutes = visibleSchedule
+    .filter((item) => item.status !== 'SKIPPED')
+    .reduce((total, item) => total + minutesBetween(item.startAt, item.endAt), 0);
+  const loadLevel = plannedMinutes > 420 ? 'overload' : plannedMinutes > 300 ? 'full' : 'balanced';
+  const loadLabel = loadLevel === 'overload' ? '安排偏满' : loadLevel === 'full' ? '安排较满' : '安排适中';
 
   const refresh = useCallback(async () => {
     const [nextSettings, nextTasks, nextTimer, nextSchedule, nextStats, nextTrend, nextInterruptions] = await Promise.all([
@@ -658,9 +706,20 @@ export default function App() {
   async function submitTask(event: FormEvent) {
     event.preventDefault();
     if (!newTaskTitle.trim()) return;
-    await run(() => api.createTask(newTaskTitle, newTaskPomodoros), async () => {
+    await run(() => api.createTask({
+      title: newTaskTitle,
+      estimatedPomodoros: newTaskPomodoros,
+      course: newTaskCourse.trim() || null,
+      taskType: newTaskType.trim() || null,
+      priority: newTaskPriority,
+      dueDate: newTaskDueDate || null
+    }), async () => {
       setNewTaskTitle('');
       setNewTaskPomodoros(1);
+      setNewTaskCourse('');
+      setNewTaskType('');
+      setNewTaskPriority(2);
+      setNewTaskDueDate('');
       await refreshSideData();
     });
   }
@@ -687,7 +746,7 @@ export default function App() {
     });
   }
 
-  function schedulePayload(item: ScheduleItem, patch: Partial<Omit<ScheduleItem, 'id'>> = {}): Omit<ScheduleItem, 'id'> {
+  function schedulePayload(item: ScheduleItem, patch: Partial<ScheduleDraft> = {}): ScheduleDraft {
     return {
       title: patch.title ?? item.title,
       startAt: patch.startAt ?? item.startAt,
@@ -1309,18 +1368,41 @@ export default function App() {
               <h2>任务管理</h2>
             </div>
             <form className="task-form" onSubmit={submitTask}>
-              <input value={newTaskTitle} onChange={(event) => setNewTaskTitle(event.target.value)} placeholder="输入任务" />
-              <input
-                type="number"
-                min={0}
-                max={100}
-                value={newTaskPomodoros}
-                onChange={(event) => setNewTaskPomodoros(Number(event.target.value))}
-                aria-label="预计番茄数"
-              />
-              <button className="icon-button strong" title="新增任务" disabled={busy}>
-                <Plus size={18} />
+              <div className="task-form-main">
+                <input value={newTaskTitle} onChange={(event) => setNewTaskTitle(event.target.value)} placeholder="输入任务" />
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={newTaskPomodoros}
+                  onChange={(event) => setNewTaskPomodoros(Number(event.target.value))}
+                  aria-label="预计番茄数"
+                />
+                <button className="icon-button strong" title="新增任务" disabled={busy}>
+                  <Plus size={18} />
+                </button>
+              </div>
+              <button className="task-details-toggle" type="button" onClick={() => setTaskFormExpanded((expanded) => !expanded)}>
+                {taskFormExpanded ? '收起任务信息' : '补充课程、类型和截止日期'}
               </button>
+              {taskFormExpanded && (
+                <div className="task-details-form">
+                  <input value={newTaskCourse} onChange={(event) => setNewTaskCourse(event.target.value)} placeholder="所属课程" />
+                  <input value={newTaskType} onChange={(event) => setNewTaskType(event.target.value)} placeholder="任务类型，如复习" />
+                  <label>
+                    优先级
+                    <select value={newTaskPriority} onChange={(event) => setNewTaskPriority(Number(event.target.value))}>
+                      <option value={1}>高</option>
+                      <option value={2}>中</option>
+                      <option value={3}>低</option>
+                    </select>
+                  </label>
+                  <label>
+                    截止日期
+                    <input type="date" value={newTaskDueDate} onChange={(event) => setNewTaskDueDate(event.target.value)} />
+                  </label>
+                </div>
+              )}
             </form>
             <div className="task-list">
               {tasks.map((task) => (
@@ -1333,6 +1415,12 @@ export default function App() {
                     className={task.done ? 'done' : ''}
                     onChange={(event) => patchTask(task.id, { title: event.target.value })}
                   />
+                  <div className="task-meta">
+                    <span>{task.course || '未分类'}</span>
+                    <span>{task.taskType || '学习任务'}</span>
+                    <span className={`priority priority-${task.priority}`}>{taskPriorityLabel(task.priority)}</span>
+                    {task.dueDate && <span>截止 {task.dueDate}</span>}
+                  </div>
                   <div className="pomodoro-count">
                     <span>{task.completedPomodoros}/{task.estimatedPomodoros}</span>
                     <span className="mini-tomato" />
@@ -1357,18 +1445,35 @@ export default function App() {
           </section>
 
           <section className="panel schedule-panel">
-            <div className="panel-title">
-              <CalendarClock size={19} />
-              <h2>时间安排</h2>
+            <div className="schedule-panel-head">
+              <div className="panel-title">
+                <CalendarClock size={19} />
+                <h2>时间安排</h2>
+              </div>
+              <div className="schedule-view-switch" role="tablist" aria-label="时间安排视图">
+                <button type="button" className={scheduleView === 'TODAY' ? 'active' : ''} onClick={() => setScheduleView('TODAY')}>今天</button>
+                <button type="button" className={scheduleView === 'WEEK' ? 'active' : ''} onClick={() => setScheduleView('WEEK')}>本周</button>
+              </div>
+            </div>
+            <div className={`schedule-load ${loadLevel}`} role="status">
+              <span>{scheduleView === 'TODAY' ? '今天' : '未来 7 天'}计划 {Math.floor(plannedMinutes / 60)} 小时 {plannedMinutes % 60} 分钟 · {loadLabel}</span>
+              {loadLevel === 'overload' && <small>建议留出休息或把任务拆到其他日期。</small>}
             </div>
             <div className="timeline">
-              {schedule.length === 0 && <p className="empty-state">近期还没有时间块。</p>}
-              {schedule.map((item) => (
-                <article className={`timeline-item status-${item.status.toLowerCase().replace('_', '-')}`} key={item.id}>
+              {visibleSchedule.length === 0 && <p className="empty-state">{scheduleView === 'TODAY' ? '今天还没有时间块。' : '未来 7 天还没有时间块。'}</p>}
+              {scheduleGroups.map(([date, items]) => (
+                <section className="schedule-day-group" key={date}>
+                  <h3>{date === todayKey ? '今天' : formatScheduleDate(`${date}T00:00:00`)}</h3>
+                  {items.map((item) => (
+                  <article className={`timeline-item status-${item.status.toLowerCase().replace('_', '-')}`} key={item.id}>
                   <time>{formatScheduleDate(item.startAt)} · {formatTimeRange(item.startAt, item.endAt)}</time>
                   {editingScheduleId === item.id ? (
                     <form className="timeline-edit" onSubmit={saveScheduleEdit}>
                       <input value={scheduleEditForm.title} onChange={(event) => setScheduleEditForm({ ...scheduleEditForm, title: event.target.value })} />
+                      <select value={scheduleEditForm.taskId ?? ''} onChange={(event) => setScheduleEditForm({ ...scheduleEditForm, taskId: event.target.value ? Number(event.target.value) : null })} aria-label="编辑关联任务">
+                        <option value="">不关联任务</option>
+                        {tasks.filter((task) => !task.done).map((task) => <option key={task.id} value={task.id}>{task.title}</option>)}
+                      </select>
                       <input type="datetime-local" value={scheduleEditForm.startAt} onChange={(event) => setScheduleEditForm({ ...scheduleEditForm, startAt: event.target.value })} />
                       <input type="datetime-local" value={scheduleEditForm.endAt} onChange={(event) => setScheduleEditForm({ ...scheduleEditForm, endAt: event.target.value })} />
                       <input value={scheduleEditForm.notes ?? ''} onChange={(event) => setScheduleEditForm({ ...scheduleEditForm, notes: event.target.value })} placeholder="备注" />
@@ -1386,27 +1491,44 @@ export default function App() {
                         <span>
                           {durationLabel(item.startAt, item.endAt)} · {item.source === 'AGENT' ? '小茄生成' : '手动加入'} · {statusLabels[item.status]}
                         </span>
+                        {item.taskTitle && <small>关联任务：{item.taskTitle}</small>}
                         {item.notes && <small>{item.notes}</small>}
                       </div>
-                      <button title="编辑安排" onClick={() => editSchedule(item)}>
-                        <Save size={15} />
-                      </button>
-                      <button title="完成安排" onClick={() => patchScheduleStatus(item, 'DONE')}>
-                        <Check size={15} />
-                      </button>
-                      <button title="跳过安排" onClick={() => patchScheduleStatus(item, 'SKIPPED')}>
-                        <SkipForward size={15} />
-                      </button>
-                      <button title="删除安排" onClick={() => run(() => api.deleteSchedule(item.id), refreshSideData)}>
-                        <Trash2 size={15} />
-                      </button>
+                      <div className="timeline-actions">
+                        {item.taskId && item.status !== 'DONE' && item.status !== 'SKIPPED' && (
+                          <button title="开始专注" onClick={() => run(() => api.startTimerForTask(item.taskId!), setTimerAndRemaining)}>
+                            <Play size={15} />
+                          </button>
+                        )}
+                        <button title="编辑安排" onClick={() => editSchedule(item)}>
+                          <Save size={15} />
+                        </button>
+                        <button title="完成安排" onClick={() => patchScheduleStatus(item, 'DONE')}>
+                          <Check size={15} />
+                        </button>
+                        <button title="跳过安排" onClick={() => patchScheduleStatus(item, 'SKIPPED')}>
+                          <SkipForward size={15} />
+                        </button>
+                        <button title="删除安排" onClick={() => run(() => api.deleteSchedule(item.id), refreshSideData)}>
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
                     </>
                   )}
-                </article>
+                  </article>
+                  ))}
+                </section>
               ))}
             </div>
             <form className="schedule-form" onSubmit={submitSchedule}>
               <input value={scheduleForm.title} onChange={(event) => setScheduleForm({ ...scheduleForm, title: event.target.value })} placeholder="安排标题" />
+              <label className="schedule-task-field">
+                <span>关联任务</span>
+                <select value={scheduleForm.taskId ?? ''} onChange={(event) => setScheduleForm({ ...scheduleForm, taskId: event.target.value ? Number(event.target.value) : null })}>
+                  <option value="">不关联任务</option>
+                  {tasks.filter((task) => !task.done).map((task) => <option key={task.id} value={task.id}>{task.title}</option>)}
+                </select>
+              </label>
               <label className="time-field">
                 <span>开始</span>
                 <input type="datetime-local" value={scheduleForm.startAt} onChange={(event) => setScheduleForm({ ...scheduleForm, startAt: event.target.value })} />
