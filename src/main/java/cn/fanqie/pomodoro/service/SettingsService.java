@@ -13,10 +13,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class SettingsService {
     private final SettingRepository settings;
     private final Clock clock;
+    private final AuthService auth;
 
-    public SettingsService(SettingRepository settings, Clock clock) {
+    public SettingsService(SettingRepository settings, Clock clock, AuthService auth) {
         this.settings = settings;
         this.clock = clock;
+        this.auth = auth;
     }
 
     @Transactional
@@ -26,8 +28,14 @@ public class SettingsService {
 
     @Transactional
     public SettingEntity getOrCreate() {
-        return settings.findById(SettingEntity.DEFAULT_ID)
-                .orElseGet(() -> settings.save(SettingEntity.defaults(now())));
+        Long userId = UserContext.requireUserId();
+        var existing = settings.findByUserId(userId);
+        if (existing.isPresent()) return existing.get();
+        auth.require(userId);
+        settings.insertDefaultsIfAbsent(userId, now());
+        // A locking read sees a concurrent insert even under MySQL REPEATABLE READ.
+        return settings.findInitializedByUserId(userId)
+                .orElseThrow(() -> new IllegalStateException("无法初始化用户设置"));
     }
 
     @Transactional

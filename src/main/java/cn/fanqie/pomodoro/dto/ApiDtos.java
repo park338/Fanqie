@@ -147,6 +147,31 @@ public final class ApiDtos {
     ) {
     }
 
+    public record AuthUserDto(Long id, String username, String nickname) {
+    }
+
+    public record RegisterRequest(
+            @NotBlank @Size(min = 3, max = 64) String username,
+            @NotBlank @Size(min = 8, max = 72) String password,
+            @NotBlank @Size(max = 64) String nickname
+    ) {
+    }
+
+    public record LoginRequest(
+            @NotBlank String username,
+            @NotBlank String password
+    ) {
+    }
+
+    public record ProfileUpdateRequest(@NotBlank @Size(max = 64) String nickname) {
+    }
+
+    public record PasswordUpdateRequest(
+            @NotBlank String currentPassword,
+            @NotBlank @Size(min = 8, max = 72) String newPassword
+    ) {
+    }
+
     public record StatsResponse(
             long completedPomodorosToday,
             long sessionsToday,

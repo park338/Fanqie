@@ -27,7 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest
 @ActiveProfiles("test")
-class AgentServiceIntegrationTest {
+class AgentServiceIntegrationTest extends AuthenticatedIntegrationTest {
     private static final AtomicInteger LLM_CALLS = new AtomicInteger();
 
     @Autowired

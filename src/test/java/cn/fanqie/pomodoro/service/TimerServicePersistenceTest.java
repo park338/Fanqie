@@ -24,12 +24,14 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
-class TimerServicePersistenceTest {
+class TimerServicePersistenceTest extends LoggedInTest {
     private final Clock clock = Clock.fixed(Instant.parse("2026-05-28T07:00:00Z"), ZoneId.of("Asia/Shanghai"));
 
     @Test
     void currentRestoresPlayingSessionFromPersistedTimerState() {
         SettingsService settings = mock(SettingsService.class);
+        AuthService auth = mock(AuthService.class);
+        when(auth.require(1L)).thenReturn(testUser);
         TaskService tasks = mock(TaskService.class);
         StatsService stats = mock(StatsService.class);
         TimerSessionRepository timerSessions = mock(TimerSessionRepository.class);
@@ -41,7 +43,7 @@ class TimerServicePersistenceTest {
         when(settings.getOrCreate()).thenReturn(defaults);
         when(settings.durationSeconds(defaults, TimerMode.POMODORO)).thenReturn(25 * 60);
         when(stats.completedPomodorosToday()).thenReturn(0L);
-        when(timerStates.findById(anyString())).thenAnswer(invocation -> Optional.ofNullable(stateStore.get()));
+        when(timerStates.findByUserId(1L)).thenAnswer(invocation -> Optional.ofNullable(stateStore.get()));
         when(timerStates.save(any(TimerStateEntity.class))).thenAnswer(invocation -> {
             TimerStateEntity entity = invocation.getArgument(0);
             stateStore.set(entity);
@@ -55,10 +57,10 @@ class TimerServicePersistenceTest {
         });
         when(timerSessions.findById(1L)).thenAnswer(invocation -> Optional.ofNullable(sessionStore.get()));
 
-        TimerService firstInstance = new TimerService(settings, tasks, timerSessions, timerStates, stats, clock);
+        TimerService firstInstance = new TimerService(settings, tasks, timerSessions, timerStates, stats, clock, auth);
         TimerStateDto started = firstInstance.start(new TimerStartRequest(TimerMode.POMODORO));
 
-        TimerService restartedInstance = new TimerService(settings, tasks, timerSessions, timerStates, stats, clock);
+        TimerService restartedInstance = new TimerService(settings, tasks, timerSessions, timerStates, stats, clock, auth);
         TimerStateDto restored = restartedInstance.current();
 
         assertThat(started.sessionId()).isEqualTo(1L);

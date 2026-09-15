@@ -19,7 +19,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
-class InterruptionServiceTest {
+class InterruptionServiceTest extends LoggedInTest {
     private final Clock clock = Clock.fixed(Instant.parse("2026-05-28T07:30:00Z"), ZoneId.of("Asia/Shanghai"));
 
     @Test
@@ -44,7 +44,9 @@ class InterruptionServiceTest {
             return entity;
         });
 
-        InterruptionService service = new InterruptionService(interruptions, timerSessions, tasks, timer, clock);
+        AuthService auth = mock(AuthService.class);
+        when(auth.require(1L)).thenReturn(testUser);
+        InterruptionService service = new InterruptionService(interruptions, timerSessions, tasks, timer, clock, auth);
 
         InterruptionDto recorded = service.record(new CreateInterruptionRequest("同事打断，稍后处理", null));
 

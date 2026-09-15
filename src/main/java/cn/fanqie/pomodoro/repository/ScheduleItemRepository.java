@@ -6,7 +6,7 @@ import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface ScheduleItemRepository extends JpaRepository<ScheduleItemEntity, Long> {
-    List<ScheduleItemEntity> findByStartAtGreaterThanEqualAndStartAtLessThanOrderByStartAtAsc(LocalDateTime start, LocalDateTime end);
+    List<ScheduleItemEntity> findByUserIdAndStartAtGreaterThanEqualAndStartAtLessThanOrderByStartAtAsc(Long userId, LocalDateTime start, LocalDateTime end);
 
-    List<ScheduleItemEntity> findByStartAtLessThanAndEndAtGreaterThanOrderByStartAtAsc(LocalDateTime end, LocalDateTime start);
+    List<ScheduleItemEntity> findByUserIdAndStartAtLessThanAndEndAtGreaterThanOrderByStartAtAsc(Long userId, LocalDateTime end, LocalDateTime start);
 }

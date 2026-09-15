@@ -5,6 +5,7 @@ import cn.fanqie.pomodoro.dto.ApiDtos.ReorderTasksRequest;
 import cn.fanqie.pomodoro.dto.ApiDtos.TaskDto;
 import cn.fanqie.pomodoro.dto.ApiDtos.UpdateTaskRequest;
 import cn.fanqie.pomodoro.entity.TaskEntity;
+import cn.fanqie.pomodoro.entity.UserEntity;
 import cn.fanqie.pomodoro.repository.TaskRepository;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -18,27 +19,31 @@ import org.springframework.transaction.annotation.Transactional;
 public class TaskService {
     private final TaskRepository tasks;
     private final Clock clock;
+    private final AuthService auth;
 
-    public TaskService(TaskRepository tasks, Clock clock) {
+    public TaskService(TaskRepository tasks, Clock clock, AuthService auth) {
         this.tasks = tasks;
         this.clock = clock;
+        this.auth = auth;
     }
 
     @Transactional(readOnly = true)
     public List<TaskDto> list() {
-        return tasks.findAllByOrderBySortOrderAscIdAsc().stream().map(this::toDto).toList();
+        return tasks.findAllByUserIdOrderBySortOrderAscIdAsc(currentUserId()).stream().map(this::toDto).toList();
     }
 
     @Transactional
     public TaskDto create(CreateTaskRequest request) {
         LocalDateTime now = now();
         TaskEntity entity = new TaskEntity();
+        entity.setUser(currentUser());
         entity.setTitle(normalizeTitle(request.title()));
         entity.setEstimatedPomodoros(request.estimatedPomodoros());
         entity.setCompletedPomodoros(0);
         entity.setDone(false);
-        entity.setActive(tasks.count() == 0);
-        entity.setSortOrder((int) tasks.count());
+        List<TaskEntity> existing = tasks.findAllByUserIdOrderBySortOrderAscIdAsc(currentUserId());
+        entity.setActive(existing.isEmpty());
+        entity.setSortOrder(existing.size());
         entity.setCourse(normalizeOptional(request.course()));
         entity.setTaskType(normalizeOptional(request.taskType()));
         entity.setPriority(request.priority());
@@ -90,7 +95,7 @@ public class TaskService {
 
     @Transactional
     public List<TaskDto> reorder(ReorderTasksRequest request) {
-        List<TaskEntity> all = tasks.findAllByOrderBySortOrderAscIdAsc();
+        List<TaskEntity> all = tasks.findAllByUserIdOrderBySortOrderAscIdAsc(currentUserId());
         List<Long> ids = new ArrayList<>(request.taskIds());
         for (TaskEntity task : all) {
             int index = ids.indexOf(task.getId());
@@ -99,7 +104,7 @@ public class TaskService {
                 task.touch(now());
             }
         }
-        return tasks.findAllByOrderBySortOrderAscIdAsc().stream().map(this::toDto).toList();
+        return tasks.findAllByUserIdOrderBySortOrderAscIdAsc(currentUserId()).stream().map(this::toDto).toList();
     }
 
     @Transactional
@@ -114,7 +119,7 @@ public class TaskService {
 
     @Transactional
     public void incrementActiveCompletedPomodoros() {
-        tasks.findByActiveTrue().ifPresent(task -> {
+        tasks.findByUserIdAndActiveTrue(currentUserId()).ifPresent(task -> {
             task.setCompletedPomodoros(task.getCompletedPomodoros() + 1);
             task.touch(now());
         });
@@ -122,12 +127,12 @@ public class TaskService {
 
     @Transactional(readOnly = true)
     public TaskEntity activeTaskOrNull() {
-        return tasks.findByActiveTrue().orElse(null);
+        return tasks.findByUserIdAndActiveTrue(currentUserId()).orElse(null);
     }
 
     @Transactional(readOnly = true)
     public int unfinishedCount() {
-        return (int) tasks.findAll().stream().filter(task -> !task.isDone()).count();
+        return (int) tasks.findAllByUserIdOrderBySortOrderAscIdAsc(currentUserId()).stream().filter(task -> !task.isDone()).count();
     }
 
     public TaskDto toDto(TaskEntity entity) {
@@ -149,19 +154,21 @@ public class TaskService {
     }
 
     TaskEntity requireTask(Long id) {
+        Long userId = currentUserId();
         return tasks.findById(id)
+                .filter(task -> task.getUser().getId().equals(userId))
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "任务不存在"));
     }
 
     private void setActiveInternal(TaskEntity active) {
-        tasks.findAll().forEach(task -> task.setActive(task.getId().equals(active.getId())));
+        tasks.findAllByUserIdOrderBySortOrderAscIdAsc(currentUserId()).forEach(task -> task.setActive(task.getId().equals(active.getId())));
     }
 
     private void ensureOneActiveTask() {
-        if (tasks.findByActiveTrue().isPresent()) {
+        if (tasks.findByUserIdAndActiveTrue(currentUserId()).isPresent()) {
             return;
         }
-        tasks.findAllByOrderBySortOrderAscIdAsc().stream().findFirst().ifPresent(task -> {
+        tasks.findAllByUserIdOrderBySortOrderAscIdAsc(currentUserId()).stream().findFirst().ifPresent(task -> {
             task.setActive(true);
             task.touch(now());
         });
@@ -184,4 +191,7 @@ public class TaskService {
     private LocalDateTime now() {
         return LocalDateTime.now(clock);
     }
+
+    private Long currentUserId() { return UserContext.requireUserId(); }
+    private UserEntity currentUser() { return auth.require(currentUserId()); }
 }

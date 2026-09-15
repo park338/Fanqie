@@ -10,16 +10,32 @@ import type {
   StatsTrend,
   Task,
   TimerMode,
-  TimerState
+  TimerState,
+  AuthUser
 } from './types';
 import type { TimeMasterInput, TimeMasterPlan } from './timeMaster';
+import { currentTabId } from './tabSession';
 
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, {
-    headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
-    ...init
+export class ApiError extends Error {
+  constructor(message: string, public status: number) { super(message); }
+}
+
+export async function request<T>(url: string, init?: RequestInit): Promise<T> {
+  const headers = new Headers(init?.headers);
+  if (!headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+  headers.set('X-Fanqie-Tab', await currentTabId());
+  const send = () => fetch(url, {
+    ...init,
+    credentials: 'include',
+    headers
   });
+  // Serialize cookie creation/rotation across tabs, including simultaneous first logins.
+  const response = navigator.locks && (url === '/api/auth/login' || url === '/api/auth/register')
+    ? await navigator.locks.request('fanqie-login', send) : await send();
   if (!response.ok) {
+    if (response.status === 401 && !url.startsWith('/api/auth/')) {
+      window.dispatchEvent(new Event('fanqie:unauthorized'));
+    }
     let message = `请求失败 (${response.status})`;
     try {
       const body = await response.json();
@@ -27,7 +43,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     } catch {
       // Keep the generic message.
     }
-    throw new Error(message);
+    throw new ApiError(message, response.status);
   }
   if (response.status === 204) {
     return undefined as T;
@@ -36,6 +52,12 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  me: () => request<AuthUser>('/api/auth/me'),
+  login: (input: { username: string; password: string }) => request<AuthUser>('/api/auth/login', { method: 'POST', body: JSON.stringify(input) }),
+  register: (input: { username: string; password: string; nickname: string }) => request<AuthUser>('/api/auth/register', { method: 'POST', body: JSON.stringify(input) }),
+  logout: () => request<void>('/api/auth/logout', { method: 'POST' }),
+  updateProfile: (nickname: string) => request<AuthUser>('/api/auth/profile', { method: 'PATCH', body: JSON.stringify({ nickname }) }),
+  updatePassword: (currentPassword: string, newPassword: string) => request<void>('/api/auth/password', { method: 'PATCH', body: JSON.stringify({ currentPassword, newPassword }) }),
   settings: () => request<Settings>('/api/settings'),
   updateSettings: (settings: Settings) =>
     request<Settings>('/api/settings', { method: 'PUT', body: JSON.stringify(settings) }),

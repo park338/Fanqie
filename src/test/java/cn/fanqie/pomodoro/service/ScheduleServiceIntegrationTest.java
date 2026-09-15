@@ -30,7 +30,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest
 @ActiveProfiles("test")
-class ScheduleServiceIntegrationTest {
+class ScheduleServiceIntegrationTest extends AuthenticatedIntegrationTest {
     private static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
 
     @Autowired
@@ -53,6 +53,9 @@ class ScheduleServiceIntegrationTest {
 
     @Autowired
     TaskRepository tasks;
+
+    @Autowired
+    AuthService auth;
 
     @Autowired
     MutableTestClock clock;
@@ -165,6 +168,7 @@ class ScheduleServiceIntegrationTest {
 
     private void saveLegacyItem(String title, int startHour, int startMinute, int endHour, int endMinute) {
         ScheduleItemEntity entity = new ScheduleItemEntity();
+        entity.setUser(testUser);
         LocalDateTime now = LocalDateTime.of(2026, 5, 26, 15, 0);
         entity.setTitle(title);
         entity.setStartAt(LocalDateTime.of(2026, 5, 26, startHour, startMinute));
@@ -187,6 +191,7 @@ class ScheduleServiceIntegrationTest {
         task.setSortOrder(0);
         task.setCreatedAt(LocalDateTime.of(2026, 5, 26, 14, 0));
         task.setUpdatedAt(LocalDateTime.of(2026, 5, 26, 14, 0));
+        task.setUser(testUser);
         return task;
     }
 

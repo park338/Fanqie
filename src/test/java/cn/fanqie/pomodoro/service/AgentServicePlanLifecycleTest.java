@@ -20,6 +20,7 @@ import cn.fanqie.pomodoro.repository.AgentConversationRepository;
 import cn.fanqie.pomodoro.repository.AgentPlanDraftRepository;
 import cn.fanqie.pomodoro.repository.InterruptionRepository;
 import cn.fanqie.pomodoro.repository.TaskRepository;
+import cn.fanqie.pomodoro.repository.UserRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Clock;
 import java.time.Instant;
@@ -30,7 +31,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
-class AgentServicePlanLifecycleTest {
+class AgentServicePlanLifecycleTest extends LoggedInTest {
     private final Clock clock = Clock.fixed(Instant.parse("2026-05-28T08:00:00Z"), ZoneId.of("Asia/Shanghai"));
 
     @Test
@@ -39,6 +40,7 @@ class AgentServicePlanLifecycleTest {
         ScheduleService schedule = mock(ScheduleService.class);
         ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
         AgentPlanDraftEntity draft = new AgentPlanDraftEntity();
+        draft.setUser(testUser);
         ScheduleBlockDto block = new ScheduleBlockDto(
                 "实现打断记录",
                 LocalDateTime.of(2026, 5, 28, 16, 0),
@@ -81,7 +83,8 @@ class AgentServicePlanLifecycleTest {
                 mock(StatsService.class),
                 mock(AgentConversationRepository.class),
                 planDrafts,
-                clock
+                clock,
+                mock(UserRepository.class)
         );
 
         List<ScheduleItemDto> firstApply = agent.applyPlan(5L, null);
@@ -97,6 +100,7 @@ class AgentServicePlanLifecycleTest {
     void rejectingDraftMarksItRejected() {
         AgentPlanDraftRepository planDrafts = mock(AgentPlanDraftRepository.class);
         AgentPlanDraftEntity draft = new AgentPlanDraftEntity();
+        draft.setUser(testUser);
         ReflectionTestUtils.setField(draft, "id", 6L);
         draft.setStatus(PlanDraftStatus.DRAFT);
         draft.setTitle("晚上计划");
@@ -117,7 +121,8 @@ class AgentServicePlanLifecycleTest {
                 mock(StatsService.class),
                 mock(AgentConversationRepository.class),
                 planDrafts,
-                clock
+                clock,
+                mock(UserRepository.class)
         );
 
         AgentPlanDraftDto rejected = agent.rejectPlan(6L);
@@ -140,6 +145,7 @@ class AgentServicePlanLifecycleTest {
                 null
         );
         AgentPlanDraftEntity draft = new AgentPlanDraftEntity();
+        draft.setUser(testUser);
         ReflectionTestUtils.setField(draft, "id", 7L);
         draft.setStatus(PlanDraftStatus.DRAFT);
         draft.setTitle("冲突计划");
@@ -162,7 +168,8 @@ class AgentServicePlanLifecycleTest {
                 mock(StatsService.class),
                 mock(AgentConversationRepository.class),
                 planDrafts,
-                clock
+                clock,
+                mock(UserRepository.class)
         );
 
         AgentPlanPreviewResponse preview = agent.previewPlan(7L);

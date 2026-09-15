@@ -55,6 +55,12 @@ export interface ScheduleItem {
   notes: string | null;
 }
 
+export interface AuthUser {
+  id: number;
+  username: string;
+  nickname: string;
+}
+
 export type ScheduleInput = Omit<ScheduleItem, 'id' | 'taskTitle'>;
 
 export interface Stats {

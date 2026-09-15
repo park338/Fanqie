@@ -29,6 +29,10 @@ npm run dev
 
 前端默认地址为 `http://127.0.0.1:5173`，后端默认地址为 `http://127.0.0.1:8080`。
 
+登录身份按浏览器标签页保存，两个页面可以分别登录不同账号，刷新保留当前页面身份，退出仅影响当前页面。REST 请求通过 `X-Fanqie-Tab`、WebSocket 通过 `tab` 参数选择页面身份，仍须携带服务器的 HttpOnly Session Cookie；页面标识本身不能用于登录。浏览器需使用 localhost 或 HTTPS，以启用 Web Locks 对复制标签页和同时登录的保护。
+
+Session 默认在整个浏览器会话连续 12 小时没有 HTTP 请求后过期，后续请求会刷新闲置时间。可在启动后端前设置 `$env:FANQIE_SESSION_TIMEOUT="24h"` 调整。Session 保存在服务进程内，重启后端后需重新登录。
+
 ## 验证
 
 ```powershell
@@ -59,4 +63,3 @@ vim .env
 docker compose up -d --build
 docker compose ps
 ```
-

@@ -38,28 +38,31 @@ public class StatsService {
 
     @Transactional(readOnly = true)
     public StatsResponse today() {
+        Long userId = UserContext.requireUserId();
         LocalDateTime start = LocalDate.now(clock).atStartOfDay();
         LocalDateTime end = start.plusDays(1);
-        long completedPomodoros = completedPomodorosBetween(start, end);
-        long sessionsToday = timerSessions.findByStartedAtBetweenOrderByStartedAtDesc(start, end).size();
-        long interruptionsToday = interruptions.findByOccurredAtBetweenOrderByOccurredAtDesc(start, end).size();
+        long completedPomodoros = completedPomodorosBetween(userId, start, end);
+        long sessionsToday = timerSessions.findByUserIdAndStartedAtBetweenOrderByStartedAtDesc(userId, start, end).size();
+        long interruptionsToday = interruptions.findByUserIdAndOccurredAtBetweenOrderByOccurredAtDesc(userId, start, end).size();
         return new StatsResponse(
                 completedPomodoros,
                 sessionsToday,
                 interruptionsToday,
                 tasks.unfinishedCount(),
-                timerSessions.findTop10ByOrderByStartedAtDesc().stream().map(this::toSummary).toList()
+                timerSessions.findTop10ByUserIdOrderByStartedAtDesc(userId).stream().map(this::toSummary).toList()
         );
     }
 
     @Transactional(readOnly = true)
     public long completedPomodorosToday() {
+        Long userId = UserContext.requireUserId();
         LocalDateTime start = LocalDate.now(clock).atStartOfDay();
-        return completedPomodorosBetween(start, start.plusDays(1));
+        return completedPomodorosBetween(userId, start, start.plusDays(1));
     }
 
     @Transactional(readOnly = true)
     public StatsTrendResponse trend(int days) {
+        Long userId = UserContext.requireUserId();
         int safeDays = Math.max(1, Math.min(31, days));
         LocalDate endDate = LocalDate.now(clock);
         LocalDate startDate = endDate.minusDays(safeDays - 1L);
@@ -68,14 +71,14 @@ public class StatsService {
             LocalDate date = startDate.plusDays(i);
             LocalDateTime start = date.atStartOfDay();
             LocalDateTime end = start.plusDays(1);
-            List<TimerSessionEntity> sessions = timerSessions.findByStartedAtBetweenOrderByStartedAtDesc(start, end);
-            long interruptionsToday = interruptions.findByOccurredAtBetweenOrderByOccurredAtDesc(start, end).size();
+            List<TimerSessionEntity> sessions = timerSessions.findByUserIdAndStartedAtBetweenOrderByStartedAtDesc(userId, start, end);
+            long interruptionsToday = interruptions.findByUserIdAndOccurredAtBetweenOrderByOccurredAtDesc(userId, start, end).size();
             int focusMinutes = sessions.stream()
                     .mapToInt(TimerSessionEntity::getElapsedSeconds)
                     .sum() / 60;
             values.add(new DailyStatsDto(
                     date,
-                    completedPomodorosBetween(start, end),
+                    completedPomodorosBetween(userId, start, end),
                     sessions.size(),
                     interruptionsToday,
                     focusMinutes
@@ -84,8 +87,9 @@ public class StatsService {
         return new StatsTrendResponse(values);
     }
 
-    private long completedPomodorosBetween(LocalDateTime start, LocalDateTime end) {
-        return timerSessions.countByModeAndStatusAndStartedAtBetween(
+    private long completedPomodorosBetween(Long userId, LocalDateTime start, LocalDateTime end) {
+        return timerSessions.countByUserIdAndModeAndStatusAndStartedAtBetween(
+                userId,
                 TimerMode.POMODORO,
                 SessionStatus.COMPLETED,
                 start,

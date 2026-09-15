@@ -7,6 +7,7 @@ import cn.fanqie.pomodoro.dto.ApiDtos.ScheduleItemDto;
 import cn.fanqie.pomodoro.dto.ApiDtos.ScheduleUpsertRequest;
 import cn.fanqie.pomodoro.entity.ScheduleItemEntity;
 import cn.fanqie.pomodoro.entity.TaskEntity;
+import cn.fanqie.pomodoro.entity.UserEntity;
 import cn.fanqie.pomodoro.repository.ScheduleItemRepository;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -22,11 +23,13 @@ public class ScheduleService {
     private final ScheduleItemRepository scheduleItems;
     private final TaskService tasks;
     private final Clock clock;
+    private final AuthService auth;
 
-    public ScheduleService(ScheduleItemRepository scheduleItems, TaskService tasks, Clock clock) {
+    public ScheduleService(ScheduleItemRepository scheduleItems, TaskService tasks, Clock clock, AuthService auth) {
         this.scheduleItems = scheduleItems;
         this.tasks = tasks;
         this.clock = clock;
+        this.auth = auth;
     }
 
     @Transactional
@@ -40,7 +43,7 @@ public class ScheduleService {
         LocalDateTime start = date.atStartOfDay();
         LocalDateTime end = start.plusDays(1);
         LocalDateTime now = now();
-        List<ScheduleItemEntity> items = scheduleItems.findByStartAtGreaterThanEqualAndStartAtLessThanOrderByStartAtAsc(start, end);
+        List<ScheduleItemEntity> items = scheduleItems.findByUserIdAndStartAtGreaterThanEqualAndStartAtLessThanOrderByStartAtAsc(currentUserId(), start, end);
         items.forEach(item -> advanceStatus(item, now));
         resolveExistingConflicts(items, now);
         return items.stream()
@@ -54,7 +57,7 @@ public class ScheduleService {
         LocalDateTime start = startDate.atStartOfDay();
         LocalDateTime end = start.plusDays(Math.max(1, Math.min(days, 30)));
         LocalDateTime now = now();
-        List<ScheduleItemEntity> items = scheduleItems.findByStartAtGreaterThanEqualAndStartAtLessThanOrderByStartAtAsc(start, end);
+        List<ScheduleItemEntity> items = scheduleItems.findByUserIdAndStartAtGreaterThanEqualAndStartAtLessThanOrderByStartAtAsc(currentUserId(), start, end);
         items.forEach(item -> advanceStatus(item, now));
         resolveExistingConflicts(items, now);
         return items.stream()
@@ -66,6 +69,7 @@ public class ScheduleService {
     public ScheduleItemDto create(ScheduleUpsertRequest request) {
         LocalDateTime now = now();
         ScheduleItemEntity entity = new ScheduleItemEntity();
+        entity.setUser(currentUser());
         apply(entity, request);
         advanceStatus(entity, now);
         rejectTimeConflict(entity, null);
@@ -105,10 +109,12 @@ public class ScheduleService {
 
     @Transactional(readOnly = true)
     public List<ScheduleItemDto> findByIds(List<Long> ids) {
+        Long userId = currentUserId();
         if (ids == null || ids.isEmpty()) {
             return List.of();
         }
         return scheduleItems.findAllById(ids).stream()
+                .filter(item -> item.getUser().getId().equals(userId))
                 .sorted(Comparator.comparingInt(item -> ids.indexOf(item.getId())))
                 .map(this::toDto)
                 .toList();
@@ -116,6 +122,7 @@ public class ScheduleService {
 
     @Transactional
     public String findConflictMessage(ScheduleBlockDto block) {
+        currentUserId();
         if (!block.endAt().isAfter(block.startAt())) {
             return "结束时间必须晚于开始时间";
         }
@@ -152,7 +159,9 @@ public class ScheduleService {
     }
 
     private ScheduleItemEntity requireItem(Long id) {
+        Long userId = currentUserId();
         return scheduleItems.findById(id)
+                .filter(item -> item.getUser().getId().equals(userId))
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "安排不存在"));
     }
 
@@ -166,7 +175,7 @@ public class ScheduleService {
     private ScheduleItemEntity findActiveConflict(LocalDateTime startAt, LocalDateTime endAt, Long ignoredId) {
         LocalDateTime now = now();
         return scheduleItems
-                .findByStartAtLessThanAndEndAtGreaterThanOrderByStartAtAsc(endAt, startAt)
+                .findByUserIdAndStartAtLessThanAndEndAtGreaterThanOrderByStartAtAsc(currentUserId(), endAt, startAt)
                 .stream()
                 .filter(item -> ignoredId == null || !ignoredId.equals(item.getId()))
                 .filter(item -> {
@@ -215,4 +224,7 @@ public class ScheduleService {
     private LocalDateTime now() {
         return LocalDateTime.now(clock);
     }
+
+    private Long currentUserId() { return UserContext.requireUserId(); }
+    private UserEntity currentUser() { return auth.require(currentUserId()); }
 }

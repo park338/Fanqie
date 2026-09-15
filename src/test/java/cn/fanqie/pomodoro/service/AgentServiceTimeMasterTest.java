@@ -16,6 +16,7 @@ import cn.fanqie.pomodoro.repository.AgentConversationRepository;
 import cn.fanqie.pomodoro.repository.AgentPlanDraftRepository;
 import cn.fanqie.pomodoro.repository.InterruptionRepository;
 import cn.fanqie.pomodoro.repository.TaskRepository;
+import cn.fanqie.pomodoro.repository.UserRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Clock;
 import java.time.Instant;
@@ -25,7 +26,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
-class AgentServiceTimeMasterTest {
+class AgentServiceTimeMasterTest extends LoggedInTest {
     private final Clock clock = Clock.fixed(Instant.parse("2026-05-31T10:00:00Z"), ZoneId.of("Asia/Shanghai"));
 
     @Test
@@ -178,6 +179,8 @@ class AgentServiceTimeMasterTest {
     }
 
     private AgentService newAgentService(LlmClient llm) {
+        UserRepository users = mock(UserRepository.class);
+        when(users.findById(1L)).thenReturn(java.util.Optional.of(testUser));
         return new AgentService(
                 llm,
                 new ObjectMapper().findAndRegisterModules(),
@@ -188,7 +191,8 @@ class AgentServiceTimeMasterTest {
                 mock(StatsService.class),
                 mock(AgentConversationRepository.class),
                 mock(AgentPlanDraftRepository.class),
-                clock
+                clock,
+                users
         );
     }
 }

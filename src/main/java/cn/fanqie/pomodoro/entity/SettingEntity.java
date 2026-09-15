@@ -2,7 +2,10 @@ package cn.fanqie.pomodoro.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.LocalDateTime;
 
@@ -13,6 +16,10 @@ public class SettingEntity {
 
     @Id
     private String id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "user_id", nullable = false)
+    private UserEntity user;
 
     @Column(nullable = false)
     private int workMinutes;
@@ -64,9 +71,19 @@ public class SettingEntity {
         return entity;
     }
 
+    public static SettingEntity defaultsFor(UserEntity user, LocalDateTime now) {
+        SettingEntity entity = defaults(now);
+        entity.id = "user-" + user.getId();
+        entity.user = user;
+        return entity;
+    }
+
     public String getId() {
         return id;
     }
+
+    public UserEntity getUser() { return user; }
+    public void setUser(UserEntity user) { this.user = user; }
 
     public int getWorkMinutes() {
         return workMinutes;

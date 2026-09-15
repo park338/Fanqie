@@ -5,5 +5,5 @@ import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface AgentPlanDraftRepository extends JpaRepository<AgentPlanDraftEntity, Long> {
-    List<AgentPlanDraftEntity> findTop5ByOrderByCreatedAtDesc();
+    List<AgentPlanDraftEntity> findTop5ByUserIdOrderByCreatedAtDesc(Long userId);
 }

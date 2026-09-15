@@ -66,6 +66,7 @@ describe('App', () => {
       vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
         const url = input.toString();
         const method = init?.method ?? 'GET';
+        if (url === '/api/auth/me') return json({ id: 1, username: 'student', nickname: '同学' });
         if (url === '/api/settings') return json(settings);
         if (url === '/api/timer') return json(timer);
         if (url === '/api/stats/today') return json(stats);

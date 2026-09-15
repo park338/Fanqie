@@ -8,9 +8,9 @@ import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface TimerSessionRepository extends JpaRepository<TimerSessionEntity, Long> {
-    long countByModeAndStatusAndStartedAtBetween(TimerMode mode, SessionStatus status, LocalDateTime start, LocalDateTime end);
+    long countByUserIdAndModeAndStatusAndStartedAtBetween(Long userId, TimerMode mode, SessionStatus status, LocalDateTime start, LocalDateTime end);
 
-    List<TimerSessionEntity> findTop10ByOrderByStartedAtDesc();
+    List<TimerSessionEntity> findTop10ByUserIdOrderByStartedAtDesc(Long userId);
 
-    List<TimerSessionEntity> findByStartedAtBetweenOrderByStartedAtDesc(LocalDateTime start, LocalDateTime end);
+    List<TimerSessionEntity> findByUserIdAndStartedAtBetweenOrderByStartedAtDesc(Long userId, LocalDateTime start, LocalDateTime end);
 }

@@ -27,6 +27,9 @@ import {
 } from 'lucide-react';
 import { CSSProperties, FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api';
+import AuthGate, { AccountMenu } from './AuthGate';
+import type { AccountProps } from './AuthGate';
+import StudyRoom from './StudyRoom';
 import { scheduleTimesForDailyPlan } from './timeMaster';
 import type {
   AgentPlan,
@@ -94,7 +97,7 @@ interface ChatMessage {
   warnings?: string[];
 }
 
-type AppPage = 'HOME' | 'TIME_MASTER';
+type AppPage = 'HOME' | 'TIME_MASTER' | 'STUDY';
 type ScheduleView = 'TODAY' | 'WEEK';
 type ScheduleDraft = ScheduleInput;
 
@@ -265,6 +268,10 @@ function emptyScheduleForm(): ScheduleInput {
 }
 
 export default function App() {
+  return <AuthGate>{account => <WorkspaceApp key={account.user.id} {...account} />}</AuthGate>;
+}
+
+function WorkspaceApp(account: AccountProps) {
   const [activePage, setActivePage] = useState<AppPage>('HOME');
   const [settings, setSettings] = useState<Settings>(defaultSettings);
   const [settingsDraft, setSettingsDraft] = useState<Settings>(defaultSettings);
@@ -1247,8 +1254,10 @@ export default function App() {
           <button className={activePage === 'TIME_MASTER' ? 'active' : ''} type="button" onClick={() => switchPage('TIME_MASTER')}>
             时间管理大师
           </button>
+          <button className={activePage === 'STUDY' ? 'active' : ''} type="button" onClick={() => switchPage('STUDY')}>自习室</button>
         </nav>
         <div className="top-actions">
+          <AccountMenu {...account} />
           <button className="icon-button" title="通知" onClick={requestNotifications}>
             <Bell size={18} />
           </button>
@@ -1648,7 +1657,10 @@ export default function App() {
 
         </>
       ) : (
-        renderTimeMasterPage()
+        activePage === 'TIME_MASTER' ? renderTimeMasterPage() : <>
+          <div className="study-focus-bar"><span>{timer?.activeTaskTitle ?? '今日专注'} · {modeLabels[displayMode]}</span><strong>{Math.floor(localRemaining / 60).toString().padStart(2, '0')}:{(localRemaining % 60).toString().padStart(2, '0')}</strong><button className="command" onClick={() => switchPage('HOME')}><Clock3 size={16} />回到番茄钟</button></div>
+          <StudyRoom user={account.user} />
+        </>
       )}
 
       {settingsOpen && (

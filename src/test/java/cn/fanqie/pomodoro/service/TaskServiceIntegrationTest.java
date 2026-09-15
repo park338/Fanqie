@@ -16,12 +16,16 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
+import cn.fanqie.pomodoro.repository.UserRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest
 @ActiveProfiles("test")
-class TaskServiceIntegrationTest {
+class TaskServiceIntegrationTest extends AuthenticatedIntegrationTest {
     @Autowired
     TaskService taskService;
 
@@ -52,6 +56,10 @@ class TaskServiceIntegrationTest {
         conversations.deleteAll();
         tasks.deleteAll();
     }
+
+    @Autowired AuthService auth;
+
+    @Autowired UserRepository users;
 
     @Test
     void createsFirstTaskAsActiveAndCanSwitchActiveTask() {

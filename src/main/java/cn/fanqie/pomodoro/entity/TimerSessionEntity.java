@@ -22,6 +22,11 @@ public class TimerSessionEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @JoinColumn(name = "user_id", nullable = false)
+    private UserEntity user;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private TimerMode mode;
@@ -56,6 +61,9 @@ public class TimerSessionEntity {
     public Long getId() {
         return id;
     }
+
+    public UserEntity getUser() { return user; }
+    public void setUser(UserEntity user) { this.user = user; }
 
     public TimerMode getMode() {
         return mode;

@@ -6,7 +6,7 @@ import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface TaskRepository extends JpaRepository<TaskEntity, Long> {
-    List<TaskEntity> findAllByOrderBySortOrderAscIdAsc();
+    List<TaskEntity> findAllByUserIdOrderBySortOrderAscIdAsc(Long userId);
 
-    Optional<TaskEntity> findByActiveTrue();
+    Optional<TaskEntity> findByUserIdAndActiveTrue(Long userId);
 }

@@ -5,6 +5,7 @@ import cn.fanqie.pomodoro.dto.ApiDtos.InterruptionDto;
 import cn.fanqie.pomodoro.entity.InterruptionEntity;
 import cn.fanqie.pomodoro.entity.TaskEntity;
 import cn.fanqie.pomodoro.entity.TimerSessionEntity;
+import cn.fanqie.pomodoro.entity.UserEntity;
 import cn.fanqie.pomodoro.repository.InterruptionRepository;
 import cn.fanqie.pomodoro.repository.TimerSessionRepository;
 import java.time.Clock;
@@ -21,25 +22,29 @@ public class InterruptionService {
     private final TaskService tasks;
     private final TimerService timer;
     private final Clock clock;
+    private final AuthService auth;
 
     public InterruptionService(
             InterruptionRepository interruptions,
             TimerSessionRepository timerSessions,
             TaskService tasks,
             TimerService timer,
-            Clock clock
+            Clock clock,
+            AuthService auth
     ) {
         this.interruptions = interruptions;
         this.timerSessions = timerSessions;
         this.tasks = tasks;
         this.timer = timer;
         this.clock = clock;
+        this.auth = auth;
     }
 
     @Transactional
     public InterruptionDto record(CreateInterruptionRequest request) {
         LocalDateTime now = now();
         InterruptionEntity entity = new InterruptionEntity();
+        entity.setUser(auth.require(UserContext.requireUserId()));
         entity.setNote(normalizeNote(request == null ? null : request.note()));
         entity.setTask(resolveTask(request == null ? null : request.taskId()));
         Long sessionId = timer.activeSessionIdOrNull();
@@ -52,7 +57,7 @@ public class InterruptionService {
     @Transactional(readOnly = true)
     public List<InterruptionDto> today() {
         LocalDateTime start = LocalDate.now(clock).atStartOfDay();
-        return interruptions.findByOccurredAtBetweenOrderByOccurredAtDesc(start, start.plusDays(1))
+        return interruptions.findByUserIdAndOccurredAtBetweenOrderByOccurredAtDesc(UserContext.requireUserId(), start, start.plusDays(1))
                 .stream()
                 .map(this::toDto)
                 .toList();

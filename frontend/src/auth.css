@@ -1,0 +1,17 @@
+.auth-screen { min-height: 100dvh; display: grid; place-items: center; padding: 40px 24px; background: #f7f9f8; color: #202a2b; }
+.auth-content { width: min(100%, 360px); }
+.auth-content .brand { justify-content: center; margin-bottom: 48px; }
+.auth-content h1 { font-size: 32px; }
+.auth-content h2 { font-size: 24px; margin: 0 0 24px; }
+.account-form { display: grid; gap: 18px; }
+.account-form label { display: grid; gap: 8px; font-size: 14px; font-weight: 600; }
+.account-form input { width: 100%; min-height: 44px; padding: 10px 12px; background: #fff; color: #202a2b; border: 1px solid #bdc8c6; border-radius: 6px; }
+.account-form input:focus { outline: 2px solid #33796f; outline-offset: 2px; }
+.account-submit { min-height: 46px; justify-content: center; }
+.account-switch { padding: 10px; border: 0; background: transparent; color: #285e55; cursor: pointer; }
+.account-error { color: #a52e39; overflow-wrap: anywhere; font-size: 14px; }
+.password-form { margin-top: 28px; padding-top: 24px; border-top: 1px solid #ccd3d0; }
+.account-username { color: #556361; overflow-wrap: anywhere; }
+.account-logout { margin-top: 28px; }
+.account-drawer { z-index: 150; }
+.account-drawer .settings-sheet { max-height: 100dvh; overflow-y: auto; }

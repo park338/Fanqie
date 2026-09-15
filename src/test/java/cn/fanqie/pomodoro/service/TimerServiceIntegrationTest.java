@@ -22,7 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest
 @ActiveProfiles("test")
-class TimerServiceIntegrationTest {
+class TimerServiceIntegrationTest extends AuthenticatedIntegrationTest {
     @Autowired
     TimerService timerService;
 

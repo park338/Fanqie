@@ -9,6 +9,7 @@ import cn.fanqie.pomodoro.entity.SettingEntity;
 import cn.fanqie.pomodoro.entity.TaskEntity;
 import cn.fanqie.pomodoro.entity.TimerSessionEntity;
 import cn.fanqie.pomodoro.entity.TimerStateEntity;
+import cn.fanqie.pomodoro.entity.UserEntity;
 import cn.fanqie.pomodoro.repository.TimerSessionRepository;
 import cn.fanqie.pomodoro.repository.TimerStateRepository;
 import java.time.Clock;
@@ -25,6 +26,7 @@ public class TimerService {
     private final TimerStateRepository timerStates;
     private final StatsService statsService;
     private final Clock clock;
+    private final AuthService auth;
 
     public TimerService(
             SettingsService settingsService,
@@ -32,7 +34,8 @@ public class TimerService {
             TimerSessionRepository timerSessions,
             TimerStateRepository timerStates,
             StatsService statsService,
-            Clock clock
+            Clock clock,
+            AuthService auth
     ) {
         this.settingsService = settingsService;
         this.taskService = taskService;
@@ -40,6 +43,7 @@ public class TimerService {
         this.timerStates = timerStates;
         this.statsService = statsService;
         this.clock = clock;
+        this.auth = auth;
     }
 
     @Transactional
@@ -61,6 +65,7 @@ public class TimerService {
         if (state.getSessionId() == null) {
             TimerSessionEntity session = new TimerSessionEntity();
             session.setMode(state.getMode());
+            session.setUser(auth.require(UserContext.requireUserId()));
             session.setStatus(SessionStatus.RUNNING);
             session.setTask(taskService.activeTaskOrNull());
             session.setStartedAt(now);
@@ -168,10 +173,11 @@ public class TimerService {
     }
 
     private TimerStateEntity getOrCreateState() {
-        return timerStates.findById(TimerStateEntity.DEFAULT_ID)
+        Long userId = UserContext.requireUserId();
+        return timerStates.findByUserId(userId)
                 .orElseGet(() -> {
                     SettingEntity settings = settingsService.getOrCreate();
-                    return timerStates.save(TimerStateEntity.initial(
+                    return timerStates.save(TimerStateEntity.initialFor(auth.require(userId),
                             TimerMode.POMODORO,
                             settingsService.durationSeconds(settings, TimerMode.POMODORO),
                             now()
@@ -229,6 +235,7 @@ public class TimerService {
 
     private TimerSessionEntity requireSession(Long sessionId) {
         return timerSessions.findById(sessionId)
+                .filter(session -> session.getUser().getId().equals(UserContext.requireUserId()))
                 .orElseThrow(() -> new ApiException(org.springframework.http.HttpStatus.NOT_FOUND, "计时会话不存在"));
     }
 

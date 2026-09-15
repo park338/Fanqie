@@ -21,7 +21,7 @@ import java.time.ZoneId;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-class StatsServiceTrendTest {
+class StatsServiceTrendTest extends LoggedInTest {
     private final Clock clock = Clock.fixed(Instant.parse("2026-05-28T10:00:00Z"), ZoneId.of("Asia/Shanghai"));
 
     @Test
@@ -31,21 +31,21 @@ class StatsServiceTrendTest {
         TaskService tasks = mock(TaskService.class);
         StatsService stats = new StatsService(timerSessions, interruptions, tasks, clock);
 
-        when(timerSessions.countByModeAndStatusAndStartedAtBetween(eq(TimerMode.POMODORO), eq(SessionStatus.COMPLETED), any(), any()))
+        when(timerSessions.countByUserIdAndModeAndStatusAndStartedAtBetween(eq(1L), eq(TimerMode.POMODORO), eq(SessionStatus.COMPLETED), any(), any()))
                 .thenAnswer(invocation -> {
-                    LocalDate day = ((LocalDateTime) invocation.getArgument(2)).toLocalDate();
+                    LocalDate day = ((LocalDateTime) invocation.getArgument(3)).toLocalDate();
                     return day.equals(LocalDate.of(2026, 5, 27)) ? 2L : 1L;
                 });
-        when(timerSessions.findByStartedAtBetweenOrderByStartedAtDesc(any(), any()))
+        when(timerSessions.findByUserIdAndStartedAtBetweenOrderByStartedAtDesc(eq(1L), any(), any()))
                 .thenAnswer(invocation -> {
-                    LocalDate day = ((LocalDateTime) invocation.getArgument(0)).toLocalDate();
+                    LocalDate day = ((LocalDateTime) invocation.getArgument(1)).toLocalDate();
                     return day.equals(LocalDate.of(2026, 5, 27))
                             ? List.of(session(25 * 60), session(10 * 60))
                             : List.of(session(25 * 60));
                 });
-        when(interruptions.findByOccurredAtBetweenOrderByOccurredAtDesc(any(), any()))
+        when(interruptions.findByUserIdAndOccurredAtBetweenOrderByOccurredAtDesc(eq(1L), any(), any()))
                 .thenAnswer(invocation -> {
-                    LocalDate day = ((LocalDateTime) invocation.getArgument(0)).toLocalDate();
+                    LocalDate day = ((LocalDateTime) invocation.getArgument(1)).toLocalDate();
                     return day.equals(LocalDate.of(2026, 5, 27))
                             ? List.of(new InterruptionEntity(), new InterruptionEntity())
                             : List.of(new InterruptionEntity());

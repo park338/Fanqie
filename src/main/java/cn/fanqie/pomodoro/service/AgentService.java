@@ -20,10 +20,12 @@ import cn.fanqie.pomodoro.dto.ApiDtos.TimeMasterPlanRequest;
 import cn.fanqie.pomodoro.dto.ApiDtos.TimeMasterPlanResponse;
 import cn.fanqie.pomodoro.entity.AgentConversationEntity;
 import cn.fanqie.pomodoro.entity.AgentPlanDraftEntity;
+import cn.fanqie.pomodoro.entity.UserEntity;
 import cn.fanqie.pomodoro.repository.AgentConversationRepository;
 import cn.fanqie.pomodoro.repository.AgentPlanDraftRepository;
 import cn.fanqie.pomodoro.repository.InterruptionRepository;
 import cn.fanqie.pomodoro.repository.TaskRepository;
+import cn.fanqie.pomodoro.repository.UserRepository;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -82,6 +84,7 @@ public class AgentService {
     private final AgentConversationRepository conversations;
     private final AgentPlanDraftRepository planDrafts;
     private final Clock clock;
+    private final UserRepository users;
 
     public AgentService(
             LlmClient llm,
@@ -93,7 +96,8 @@ public class AgentService {
             StatsService statsService,
             AgentConversationRepository conversations,
             AgentPlanDraftRepository planDrafts,
-            Clock clock
+            Clock clock,
+            UserRepository users
     ) {
         this.llm = llm;
         this.objectMapper = objectMapper;
@@ -105,10 +109,12 @@ public class AgentService {
         this.conversations = conversations;
         this.planDrafts = planDrafts;
         this.clock = clock;
+        this.users = users;
     }
 
     @Transactional
     public AgentAdviceResponse advice(AgentAdviceRequest request) {
+        UserContext.requireUserId();
         String question = request.question() == null || request.question().isBlank()
                 ? "请根据我当前的任务、番茄记录和时间安排，给我一条接下来最该做什么的建议。"
                 : request.question().trim();
@@ -121,6 +127,7 @@ public class AgentService {
 
     @Transactional
     public AgentPlanResponse plan(AgentAdviceRequest request) {
+        UserContext.requireUserId();
         String question = request.question() == null || request.question().isBlank()
                 ? "请为我生成今天剩余时间的番茄钟计划。"
                 : request.question().trim();
@@ -128,6 +135,7 @@ public class AgentService {
         String raw = llm.chat(FINAL_PROMPT, contextPrompt("PLAN", question, refined));
         ParsedAgentResponse parsed = parse(raw);
         AgentPlanDraftEntity draft = new AgentPlanDraftEntity();
+        draft.setUser(currentUser());
         draft.setStatus(PlanDraftStatus.DRAFT);
         draft.setTitle(parsed.title());
         draft.setAdvice(parsed.advice());
@@ -142,6 +150,7 @@ public class AgentService {
 
     @Transactional
     public TimeMasterPlanResponse timeMaster(TimeMasterPlanRequest request) {
+        UserContext.requireUserId();
         rejectInvalidTimeMasterRequest(request);
         String raw = llm.chat(TIME_MASTER_PROMPT, timeMasterContextPrompt(request));
         TimeMasterPlanResponse response = parseTimeMaster(raw, request);
@@ -151,7 +160,9 @@ public class AgentService {
 
     @Transactional
     public List<ScheduleItemDto> applyPlan(Long draftId, ApplyPlanRequest request) {
+        UserContext.requireUserId();
         AgentPlanDraftEntity draft = planDrafts.findById(draftId)
+                .filter(value -> value.getUser().getId().equals(UserContext.requireUserId()))
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "计划草稿不存在"));
         if (draft.getStatus() == PlanDraftStatus.APPLIED) {
             return scheduleService.findByIds(readAppliedScheduleItemIds(draft));
@@ -188,7 +199,9 @@ public class AgentService {
 
     @Transactional
     public AgentPlanDraftDto rejectPlan(Long draftId) {
+        UserContext.requireUserId();
         AgentPlanDraftEntity draft = planDrafts.findById(draftId)
+                .filter(value -> value.getUser().getId().equals(UserContext.requireUserId()))
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "计划草稿不存在"));
         if (draft.getStatus() == PlanDraftStatus.DRAFT) {
             draft.setStatus(PlanDraftStatus.REJECTED);
@@ -198,7 +211,9 @@ public class AgentService {
 
     @Transactional
     public AgentPlanPreviewResponse previewPlan(Long draftId) {
+        UserContext.requireUserId();
         AgentPlanDraftEntity draft = planDrafts.findById(draftId)
+                .filter(value -> value.getUser().getId().equals(UserContext.requireUserId()))
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "计划草稿不存在"));
         List<ScheduleBlockDto> blocks = readBlocks(draft.getScheduleBlocksJson());
         List<ScheduleBlockPreviewDto> previews = new ArrayList<>();
@@ -212,7 +227,7 @@ public class AgentService {
 
     @Transactional(readOnly = true)
     public List<AgentPlanDraftDto> recentPlans() {
-        return planDrafts.findTop5ByOrderByCreatedAtDesc().stream()
+        return planDrafts.findTop5ByUserIdOrderByCreatedAtDesc(UserContext.requireUserId()).stream()
                 .map(this::toDraftDto)
                 .toList();
     }
@@ -280,9 +295,9 @@ public class AgentService {
                 writeJson(refined.constraints()),
                 writeJson(timerService.current()),
                 writeJson(statsService.today()),
-                writeJson(tasks.findAllByOrderBySortOrderAscIdAsc().stream().filter(task -> !task.isDone()).toList()),
+                writeJson(tasks.findAllByUserIdOrderBySortOrderAscIdAsc(UserContext.requireUserId()).stream().filter(task -> !task.isDone()).toList()),
                 writeJson(scheduleService.listForDate(today)),
-                writeJson(interruptions.findByOccurredAtBetweenOrderByOccurredAtDesc(dayStart, dayEnd))
+                writeJson(interruptions.findByUserIdAndOccurredAtBetweenOrderByOccurredAtDesc(UserContext.requireUserId(), dayStart, dayEnd))
         );
     }
 
@@ -347,6 +362,7 @@ public class AgentService {
 
     private AgentConversationEntity saveConversation(AgentKind kind, String userMessage, String summary, String raw) {
         AgentConversationEntity entity = new AgentConversationEntity();
+        entity.setUser(currentUser());
         entity.setKind(kind);
         entity.setUserMessage(userMessage);
         entity.setResponseSummary(summary);
@@ -689,6 +705,10 @@ public class AgentService {
 
     private LocalDateTime now() {
         return LocalDateTime.now(clock);
+    }
+
+    private UserEntity currentUser() {
+        return users.findById(UserContext.requireUserId()).orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "请先登录"));
     }
 
     private record ParsedAgentResponse(
