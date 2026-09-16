@@ -6,7 +6,11 @@ import cn.fanqie.pomodoro.repository.*;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,13 +43,70 @@ public class StudyRoomService {
                 (int) members.findAll().stream().filter(member -> member.getRoom().getId().equals(room.getId())).count());
     }
 
+    @Transactional(readOnly = true)
+    public List<RoomSummaryDto> listRooms() {
+        Long userId = UserContext.requireUserId();
+        Set<Long> joinedRoomIds = members.findByUserId(userId).stream()
+                .map(member -> member.getRoom().getId()).collect(Collectors.toSet());
+        return rooms.findAllByOrderByCreatedAtDesc().stream()
+                .map(room -> new RoomSummaryDto(room.getId(), room.getRoomKey(), room.getName(),
+                        (int) members.countByRoomId(room.getId()),
+                        joinedRoomIds.contains(room.getId()) || DEFAULT_ROOM.equals(room.getRoomKey())))
+                .toList();
+    }
+
+    @Transactional
+    public RoomSummaryDto createRoom(CreateRoomRequest request) {
+        Long userId = UserContext.requireUserId();
+        String name = request.name().trim();
+        if (name.isBlank()) throw new ApiException(HttpStatus.BAD_REQUEST, "自习室名称不能为空");
+        StudyRoomEntity room = new StudyRoomEntity();
+        room.setRoomKey(UUID.randomUUID().toString());
+        room.setName(name);
+        room.setCreatedAt(now());
+        room = rooms.save(room);
+        ensureMember(room, userId);
+        return new RoomSummaryDto(room.getId(), room.getRoomKey(), room.getName(), 1, true);
+    }
+
+    @Transactional
+    public RoomSummaryDto joinRoom(Long roomId) {
+        Long userId = UserContext.requireUserId();
+        StudyRoomEntity room = requireRoom(roomId);
+        ensureMember(room, userId);
+        return summary(room, true);
+    }
+
+    @Transactional
+    public RoomSummaryDto leaveRoom(Long roomId) {
+        Long userId = UserContext.requireUserId();
+        StudyRoomEntity room = requireRoom(roomId);
+        if (DEFAULT_ROOM.equals(room.getRoomKey())) return summary(room, true);
+        members.findByRoomIdAndUserId(roomId, userId).ifPresent(members::delete);
+        members.flush();
+        return summary(room, false);
+    }
+
+    @Transactional(readOnly = true)
+    public RoomSummaryDto room(Long roomId) {
+        Long userId = UserContext.requireUserId();
+        StudyRoomEntity room = requireRoom(roomId);
+        return summary(room, canAccess(room, userId));
+    }
+
     @Transactional
     public List<ChatMessageDto> history() {
         StudyRoomEntity room = requireDefaultRoom();
         ensureMember(room, UserContext.requireUserId());
-        return messages.findTop50ByRoomIdOrderByCreatedAtDesc(room.getId()).stream()
-                .sorted(Comparator.comparing(ChatMessageEntity::getCreatedAt))
-                .map(this::toDto).toList();
+        return history(room);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ChatMessageDto> history(Long roomId) {
+        Long userId = UserContext.requireUserId();
+        StudyRoomEntity room = requireRoom(roomId);
+        requireAccess(room, userId);
+        return history(room);
     }
 
     @Transactional
@@ -54,6 +115,19 @@ public class StudyRoomService {
         var content = ChatContent.from(request);
         StudyRoomEntity room = requireDefaultRoom();
         ensureMember(room, userId);
+        return send(room, userId, content);
+    }
+
+    @Transactional
+    public ChatMessageDto send(Long roomId, SendMessageRequest request) {
+        Long userId = UserContext.requireUserId();
+        var content = ChatContent.from(request);
+        StudyRoomEntity room = requireRoom(roomId);
+        requireAccess(room, userId);
+        return send(room, userId, content);
+    }
+
+    private ChatMessageDto send(StudyRoomEntity room, Long userId, ChatContent content) {
         ChatMessageEntity entity = new ChatMessageEntity();
         entity.setRoom(room); entity.setSender(requireUser(userId)); entity.setContent(content.content()); entity.setMessageType(content.messageType()); entity.setCreatedAt(now());
         var dto = toDto(messages.save(entity));
@@ -64,13 +138,48 @@ public class StudyRoomService {
     @Transactional(readOnly = true)
     public List<StudyUserDto> online() {
         UserContext.requireUserId();
-        return users.findAllById(connections.onlineUserIds()).stream()
+        return onlineUsers(requireDefaultRoom());
+    }
+
+    @Transactional(readOnly = true)
+    public List<StudyUserDto> online(Long roomId) {
+        Long userId = UserContext.requireUserId();
+        StudyRoomEntity room = requireRoom(roomId);
+        requireAccess(room, userId);
+        return onlineUsers(room);
+    }
+
+    @Transactional(readOnly = true)
+    public boolean canAccessRoom(Long roomId, Long userId) {
+        return rooms.findById(roomId).map(room -> canAccess(room, userId)).orElse(false);
+    }
+
+    private List<StudyUserDto> onlineUsers(StudyRoomEntity room) {
+        Set<Long> onlineIds = new HashSet<>(connections.onlineUserIds());
+        if (!DEFAULT_ROOM.equals(room.getRoomKey())) {
+            Set<Long> memberIds = members.findByRoomId(room.getId()).stream()
+                    .map(member -> member.getUser().getId()).collect(Collectors.toSet());
+            onlineIds.retainAll(memberIds);
+        }
+        return users.findAllById(onlineIds).stream()
                 .filter(user -> user.getStatus() == cn.fanqie.pomodoro.domain.UserStatus.ACTIVE)
                 .map(user -> new StudyUserDto(user.getId(), user.getNickname(), user.getUsername())).toList();
     }
 
     private StudyRoomEntity requireDefaultRoom() {
         return rooms.findByRoomKey(DEFAULT_ROOM).orElseGet(this::createDefaultRoom);
+    }
+    private StudyRoomEntity requireRoom(Long roomId) {
+        return rooms.findById(roomId).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "自习室不存在"));
+    }
+    private RoomSummaryDto summary(StudyRoomEntity room, boolean joined) {
+        return new RoomSummaryDto(room.getId(), room.getRoomKey(), room.getName(),
+                (int) members.countByRoomId(room.getId()), joined);
+    }
+    private List<ChatMessageDto> history(StudyRoomEntity room) {
+        return messages.findTop50ByRoomIdOrderByCreatedAtDesc(room.getId()).stream()
+                .sorted(Comparator.comparing(ChatMessageEntity::getCreatedAt))
+                .map(this::toDto).toList();
     }
     private StudyRoomEntity createDefaultRoom() {
         StudyRoomEntity room = new StudyRoomEntity(); room.setRoomKey(DEFAULT_ROOM); room.setName("公共自习室"); room.setCreatedAt(now()); return rooms.save(room);
@@ -82,8 +191,12 @@ public class StudyRoomService {
         });
         member.setLastSeenAt(now); members.save(member);
     }
-    private void requireMember(Long roomId, Long userId) {
-        if (members.findByRoomIdAndUserId(roomId, userId).isEmpty()) throw new ApiException(HttpStatus.FORBIDDEN, "请先加入自习室");
+    private void requireAccess(StudyRoomEntity room, Long userId) {
+        if (!canAccess(room, userId)) throw new ApiException(HttpStatus.FORBIDDEN, "请先加入自习室");
+    }
+    private boolean canAccess(StudyRoomEntity room, Long userId) {
+        return DEFAULT_ROOM.equals(room.getRoomKey())
+                || members.findByRoomIdAndUserId(room.getId(), userId).isPresent();
     }
     private UserEntity requireUser(Long id) { return users.findById(id).filter(user -> user.getStatus().name().equals("ACTIVE")).orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "请先登录")); }
     private ChatMessageDto toDto(ChatMessageEntity value) { return new ChatMessageDto(value.getId(), value.getSender().getId(), value.getSender().getNickname(), value.getContent(), value.getMessageType(), value.getCreatedAt(), null); }

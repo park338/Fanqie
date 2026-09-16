@@ -26,6 +26,13 @@ public class StudyConnections {
                 (String) socket.getAttributes().get(TAB_ID), socket.getPrincipal().getName());
     }
 
+    public Long userId(String id) {
+        WebSocketSession socket = id == null ? null : sockets.get(id);
+        if (socket == null || socket.getPrincipal() == null) return null;
+        try { return Long.valueOf(socket.getPrincipal().getName()); }
+        catch (NumberFormatException ex) { return null; }
+    }
+
     public static boolean valid(HttpSession session, String tab, String userId) {
         try {
             return session != null && userId.equals(String.valueOf(LoginSessions.userId(session, tab)))

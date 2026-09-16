@@ -3,11 +3,13 @@ package cn.fanqie.pomodoro.config;
 import cn.fanqie.pomodoro.service.AuthService;
 import cn.fanqie.pomodoro.service.LoginSessions;
 import cn.fanqie.pomodoro.service.StudyConnections;
+import cn.fanqie.pomodoro.service.StudyRoomService;
 import jakarta.servlet.http.HttpSession;
 import java.util.Map;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.server.*;
 import org.springframework.messaging.*;
+import org.springframework.messaging.simp.SimpMessageType;
 import org.springframework.messaging.simp.config.*;
 import org.springframework.messaging.simp.stomp.*;
 import org.springframework.messaging.support.*;
@@ -16,14 +18,20 @@ import org.springframework.web.socket.*;
 import org.springframework.web.socket.config.annotation.*;
 import org.springframework.web.socket.handler.WebSocketHandlerDecorator;
 import org.springframework.web.socket.server.HandshakeInterceptor;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Configuration
 @EnableWebSocketMessageBroker
 @EnableScheduling
 public class StudyWebSocketConfig implements WebSocketMessageBrokerConfigurer {
+    private static final Pattern ROOM_TOPIC = Pattern.compile("^/topic/rooms/(\\d+)/messages$");
     private final StudyConnections connections;
     private final AuthService auth;
-    public StudyWebSocketConfig(StudyConnections connections, AuthService auth) { this.connections = connections; this.auth = auth; }
+    private final StudyRoomService study;
+    public StudyWebSocketConfig(StudyConnections connections, AuthService auth, StudyRoomService study) {
+        this.connections = connections; this.auth = auth; this.study = study;
+    }
 
     @Override public void configureMessageBroker(MessageBrokerRegistry registry) {
         registry.enableSimpleBroker("/topic", "/queue");
@@ -62,9 +70,14 @@ public class StudyWebSocketConfig implements WebSocketMessageBrokerConfigurer {
                 }
                 auth.require(Long.valueOf(principal.getName()));
                 if (headers.getCommand() == StompCommand.SEND) throw new MessageDeliveryException("请通过消息接口发送");
-                if (headers.getCommand() == StompCommand.SUBSCRIBE
-                        && !"/topic/rooms/1/messages".equals(headers.getDestination())
-                        && !"/user/queue/private-messages".equals(headers.getDestination())) {
+                if (headers.getCommand() == StompCommand.SUBSCRIBE) {
+                    String destination = headers.getDestination();
+                    if ("/user/queue/private-messages".equals(destination)) return message;
+                    Matcher room = destination == null ? null : ROOM_TOPIC.matcher(destination);
+                    if (room != null && room.matches()
+                            && study.canAccessRoom(Long.valueOf(room.group(1)), Long.valueOf(principal.getName()))) {
+                        return message;
+                    }
                     throw new MessageDeliveryException("无权订阅该会话");
                 }
                 return message;
@@ -76,7 +89,14 @@ public class StudyWebSocketConfig implements WebSocketMessageBrokerConfigurer {
         registration.interceptors(new ChannelInterceptor() {
             @Override public Message<?> preSend(Message<?> message, MessageChannel channel) {
                 var headers = StompHeaderAccessor.wrap(message);
-                if (headers.getCommand() == StompCommand.MESSAGE && !connections.active(headers.getSessionId())) return null;
+                if (headers.getMessageType() == SimpMessageType.MESSAGE && !connections.active(headers.getSessionId())) return null;
+                if (headers.getMessageType() == SimpMessageType.MESSAGE) {
+                    Matcher room = headers.getDestination() == null ? null : ROOM_TOPIC.matcher(headers.getDestination());
+                    if (room != null && room.matches()) {
+                        Long userId = connections.userId(headers.getSessionId());
+                        if (userId == null || !study.canAccessRoom(Long.valueOf(room.group(1)), userId)) return null;
+                    }
+                }
                 return message;
             }
         });

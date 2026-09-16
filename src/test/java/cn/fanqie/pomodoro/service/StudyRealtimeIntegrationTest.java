@@ -123,25 +123,44 @@ class StudyRealtimeIntegrationTest {
     class RealtimeClient implements AutoCloseable {
         final WebSocketStompClient client = new WebSocketStompClient(new StandardWebSocketClient());
         final BlockingQueue<Map<?, ?>> messages = new LinkedBlockingQueue<>();
+        final BlockingQueue<Throwable> errors = new LinkedBlockingQueue<>();
         final CountDownLatch closed = new CountDownLatch(1);
 
         RealtimeClient(HttpHeaders restHeaders) throws Exception {
+            this(restHeaders, "/user/queue/private-messages", "/topic/rooms/1/messages");
+        }
+
+        RealtimeClient(HttpHeaders restHeaders, String... destinations) throws Exception {
             client.setMessageConverter(new MappingJackson2MessageConverter());
             var headers = new WebSocketHttpHeaders();
             if (restHeaders.containsKey(HttpHeaders.COOKIE)) headers.set(HttpHeaders.COOKIE, restHeaders.getFirst(HttpHeaders.COOKIE));
             try {
                 var socket = client.connectAsync("ws://127.0.0.1:" + port + "/ws?tab=" + restHeaders.getFirst(LoginSessions.TAB_HEADER),
                         headers, new StompSessionHandlerAdapter() {
-                            @Override public void handleTransportError(StompSession session, Throwable exception) { closed.countDown(); }
+                            @Override public void handleTransportError(StompSession session, Throwable exception) {
+                                errors.add(exception);
+                                closed.countDown();
+                            }
+                            @Override public void handleException(StompSession session, StompCommand command,
+                                    StompHeaders headers, byte[] payload, Throwable exception) {
+                                errors.add(exception);
+                            }
                         }).get(5, TimeUnit.SECONDS);
-                for (String destination : new String[]{"/user/queue/private-messages", "/topic/rooms/1/messages"}) {
-                    socket.subscribe(destination, new StompFrameHandler() {
-                        @Override public Type getPayloadType(StompHeaders headers) { return Map.class; }
-                        @Override public void handleFrame(StompHeaders headers, Object payload) { messages.add((Map<?, ?>) payload); }
-                    });
-                    assertThat(subscriptions.events.poll(3, TimeUnit.SECONDS)).isNotNull();
-                }
+                session = socket;
+                for (String destination : destinations) subscribe(destination);
             } catch (Exception | AssertionError ex) { client.stop(); throw ex; }
+        }
+
+        StompSession session;
+
+        void subscribe(String destination) throws InterruptedException {
+            session.subscribe(destination, new StompFrameHandler() {
+                @Override public Type getPayloadType(StompHeaders headers) { return Map.class; }
+                @Override public void handleFrame(StompHeaders headers, Object payload) { messages.add((Map<?, ?>) payload); }
+            });
+            if (destination.equals("/user/queue/private-messages") || destination.equals("/topic/rooms/1/messages")) {
+                assertThat(subscriptions.events.poll(3, TimeUnit.SECONDS)).isNotNull();
+            }
         }
 
         @Override public void close() { client.stop(); }
@@ -185,6 +204,62 @@ class StudyRealtimeIntegrationTest {
             assertThat(http.exchange("/api/study/messages", HttpMethod.GET, new HttpEntity<>(headers), String.class).getStatusCode())
                     .isEqualTo(HttpStatus.UNAUTHORIZED);
         } finally { client.stop(); }
+    }
+
+    @Test
+    void joinedStudentsCanSubscribeToAnyRoomTopic() throws Exception {
+        subscriptions.events.clear();
+        var alice = registerTab(new HttpHeaders(), UUID.randomUUID().toString());
+        String name = "动态房间-" + UUID.randomUUID();
+        var created = http.exchange("/api/study/rooms", HttpMethod.POST,
+                new HttpEntity<>(Map.of("name", name), alice), Map.class);
+        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        long roomId = ((Number) created.getBody().get("id")).longValue();
+
+        try (var socket = new RealtimeClient(alice, "/topic/rooms/" + roomId + "/messages")) {
+            String content = "动态消息-" + UUID.randomUUID();
+            var sent = http.exchange("/api/study/rooms/" + roomId + "/messages", HttpMethod.POST,
+                    new HttpEntity<>(Map.of("content", content), alice), Map.class);
+            assertThat(sent.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+            var message = socket.messages.poll(3, TimeUnit.SECONDS);
+            assertThat(message).isNotNull();
+            assertThat(message.get("content")).isEqualTo(content);
+        }
+    }
+
+    @Test
+    void leavingRoomStopsDeliveryToTheExistingTopicSubscription() throws Exception {
+        subscriptions.events.clear();
+        var alice = registerTab(new HttpHeaders(), UUID.randomUUID().toString());
+        var bob = registerTab(new HttpHeaders(), UUID.randomUUID().toString());
+        String name = "退出测试房间-" + UUID.randomUUID();
+        var created = http.exchange("/api/study/rooms", HttpMethod.POST,
+                new HttpEntity<>(Map.of("name", name), alice), Map.class);
+        long roomId = ((Number) created.getBody().get("id")).longValue();
+        var joined = http.exchange("/api/study/rooms/" + roomId + "/join", HttpMethod.POST,
+                new HttpEntity<>(bob), Map.class);
+        assertThat(joined.getStatusCode()).isEqualTo(HttpStatus.OK);
+        String topic = "/topic/rooms/" + roomId + "/messages";
+
+        try (var aliceSocket = new RealtimeClient(alice, topic);
+             var bobSocket = new RealtimeClient(bob, topic)) {
+            String beforeLeave = "退出前-" + UUID.randomUUID();
+            var first = http.exchange("/api/study/rooms/" + roomId + "/messages", HttpMethod.POST,
+                    new HttpEntity<>(Map.of("content", beforeLeave), bob), Map.class);
+            assertThat(first.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+            assertThat(aliceSocket.messages.poll(3, TimeUnit.SECONDS).get("content")).isEqualTo(beforeLeave);
+            assertThat(bobSocket.messages.poll(3, TimeUnit.SECONDS).get("content")).isEqualTo(beforeLeave);
+
+            var left = http.exchange("/api/study/rooms/" + roomId + "/join", HttpMethod.DELETE,
+                    new HttpEntity<>(alice), Map.class);
+            assertThat(left.getStatusCode()).isEqualTo(HttpStatus.OK);
+            String afterLeave = "退出后-" + UUID.randomUUID();
+            var second = http.exchange("/api/study/rooms/" + roomId + "/messages", HttpMethod.POST,
+                    new HttpEntity<>(Map.of("content", afterLeave), bob), Map.class);
+            assertThat(second.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+            assertThat(bobSocket.messages.poll(3, TimeUnit.SECONDS).get("content")).isEqualTo(afterLeave);
+            assertThat(aliceSocket.messages.poll(1, TimeUnit.SECONDS)).isNull();
+        }
     }
 
     WebSocketHttpHeaders register() {
