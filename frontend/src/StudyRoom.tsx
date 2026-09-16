@@ -6,14 +6,17 @@ import {
   LogOut,
   MessageCircle,
   Plus,
+  Power,
   Send,
   Smile,
+  Trash2,
   Users,
   Wifi,
   WifiOff,
   X
 } from 'lucide-react';
 import { api, ApiError } from './api';
+import AmbientSound from './AmbientSound';
 import { studyApi } from './studyApi';
 import { currentTabId } from './tabSession';
 import type {
@@ -46,7 +49,10 @@ export default function StudyRoom({ user }: { user: AuthUser }) {
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [opening, setOpening] = useState<number | null>(null);
-  const [roomAction, setRoomAction] = useState<{ id: number; kind: 'join' | 'leave' } | null>(null);
+  const [roomAction, setRoomAction] = useState<{
+    id: number;
+    kind: 'join' | 'leave' | 'disable' | 'enable' | 'delete';
+  } | null>(null);
   const [creating, setCreating] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [newRoomName, setNewRoomName] = useState('');
@@ -72,7 +78,9 @@ export default function StudyRoom({ user }: { user: AuthUser }) {
   const activeRoom = selectedRoomId === null
     ? null
     : rooms.find(room => room.id === selectedRoomId)
-      ?? (defaultRoom?.id === selectedRoomId ? { ...defaultRoom, joined: true } : null);
+      ?? (defaultRoom?.id === selectedRoomId
+        ? { ...defaultRoom, joined: true, disabled: false, manageable: false }
+        : null);
   const channel = selected
     ? privateMessageKey(selected.id)
     : selectedRoomId === null ? 'room:pending' : roomMessageKey(selectedRoomId);
@@ -93,7 +101,9 @@ export default function StudyRoom({ user }: { user: AuthUser }) {
 
   function roomById(roomId: number) {
     return roomsRef.current.find(room => room.id === roomId)
-      ?? (defaultRoomRef.current?.id === roomId ? { ...defaultRoomRef.current, joined: true } : undefined);
+      ?? (defaultRoomRef.current?.id === roomId
+        ? { ...defaultRoomRef.current, joined: true, disabled: false, manageable: false }
+        : undefined);
   }
 
   function isDefaultRoom(room: StudyRoomInfo | StudyRoomSummary | undefined) {
@@ -118,8 +128,10 @@ export default function StudyRoom({ user }: { user: AuthUser }) {
   }
 
   async function refreshPeople(roomId = selectedRoomRef.current) {
+    const requestedRoom = roomId === null ? undefined : roomById(roomId);
+    const peopleRoom = requestedRoom?.joined && !requestedRoom.disabled ? requestedRoom : fallbackRoom();
     const [people, chats] = await Promise.all([
-      studyApi.online(roomId === null ? null : roomApiId(roomId)),
+      studyApi.online(peopleRoom ? roomApiId(peopleRoom.id) : null),
       studyApi.conversations()
     ]);
     if (mounted.current) {
@@ -146,7 +158,7 @@ export default function StudyRoom({ user }: { user: AuthUser }) {
 
   function showRoom(roomId: number, roomOverride?: StudyRoomSummary) {
     const room = roomOverride ?? roomById(roomId);
-    if (!room?.joined) return;
+    if (!room?.joined || room.disabled) return;
     const key = roomMessageKey(roomId);
     selectedRoomRef.current = roomId;
     selectedConversationRef.current = null;
@@ -186,7 +198,7 @@ export default function StudyRoom({ user }: { user: AuthUser }) {
     let live = true;
     const fail = (err: Error) => { if (live) setError(err.message); };
     const receiveRoom = (roomId: number, value: StudyMessage) => {
-      if (!live || !roomsRef.current.some(room => room.id === roomId && room.joined)) return;
+      if (!live || !roomsRef.current.some(room => room.id === roomId && room.joined && !room.disabled)) return;
       const key = roomMessageKey(roomId);
       put([value], key);
       if (value.senderId !== user.id && selectedKeyRef.current !== key) {
@@ -222,7 +234,7 @@ export default function StudyRoom({ user }: { user: AuthUser }) {
         privateSubscription.current = client.subscribe('/user/queue/private-messages', frame => {
           receivePrivate(JSON.parse(frame.body) as StudyMessage);
         });
-        roomsRef.current.filter(room => room.joined).forEach(room => subscribeRoomRef.current(room.id));
+        roomsRef.current.filter(room => room.joined && !room.disabled).forEach(room => subscribeRoomRef.current(room.id));
         reloadSelected();
       },
       onWebSocketClose: () => {
@@ -258,7 +270,7 @@ export default function StudyRoom({ user }: { user: AuthUser }) {
     void Promise.all([studyApi.room(), studyApi.rooms(), studyApi.conversations()])
       .then(async ([room, roomList, chats]) => {
         if (!live) return;
-        const fallback: StudyRoomSummary = { ...room, joined: true };
+        const fallback: StudyRoomSummary = { ...room, joined: true, disabled: false, manageable: false };
         const normalized = roomList.some(item => item.id === room.id)
           ? roomList.map(item => item.id === room.id ? { ...item, ...room, joined: true } : item)
           : [fallback, ...roomList];
@@ -266,7 +278,7 @@ export default function StudyRoom({ user }: { user: AuthUser }) {
         setDefaultRoom(room);
         replaceRooms(normalized);
         setConversations(chats);
-        const initialRoom = normalized.find(item => item.roomKey === 'default') ?? normalized.find(item => item.joined) ?? fallback;
+        const initialRoom = normalized.find(item => item.roomKey === 'default') ?? normalized.find(item => item.joined && !item.disabled) ?? fallback;
         selectedRoomRef.current = initialRoom.id;
         selectedKeyRef.current = roomMessageKey(initialRoom.id);
         setSelectedRoomId(initialRoom.id);
@@ -309,6 +321,7 @@ export default function StudyRoom({ user }: { user: AuthUser }) {
 
   async function joinRoom(roomId: number) {
     const room = roomById(roomId);
+    if (room?.disabled) return;
     if (room?.joined) {
       showRoom(roomId, room);
       return;
@@ -340,9 +353,69 @@ export default function StudyRoom({ user }: { user: AuthUser }) {
       updateRoom(left);
       unsubscribeRoomRef.current(left.id);
       if (selectedRoomRef.current === left.id) {
-        const fallback = roomsRef.current.find(room => room.roomKey === 'default')
-          ?? (defaultRoomRef.current ? { ...defaultRoomRef.current, joined: true } : undefined);
+        const fallback = fallbackRoom();
         if (fallback) showRoom(fallback.id, fallback);
+      }
+    } catch (err) {
+      if (mounted.current) setError((err as Error).message);
+    } finally {
+      if (mounted.current) setRoomAction(null);
+    }
+  }
+
+  function fallbackRoom(): StudyRoomSummary | undefined {
+    return roomsRef.current.find(room => isDefaultRoom(room))
+      ?? (defaultRoomRef.current
+        ? { ...defaultRoomRef.current, joined: true, disabled: false, manageable: false }
+        : undefined);
+  }
+
+  async function toggleRoomStatus(room: StudyRoomSummary) {
+    if (!room.manageable || roomAction !== null) return;
+    const kind = room.disabled ? 'enable' : 'disable';
+    setRoomAction({ id: room.id, kind });
+    setError('');
+    try {
+      const updated = room.disabled
+        ? await studyApi.enableRoom(room.id)
+        : await studyApi.disableRoom(room.id);
+      if (!mounted.current) return;
+      updateRoom(updated);
+      if (updated.disabled) {
+        unsubscribeRoomRef.current(updated.id);
+        if (selectedRoomRef.current === updated.id) {
+          const fallback = fallbackRoom();
+          if (selectedConversationRef.current === null) {
+            if (fallback) showRoom(fallback.id, fallback);
+          } else {
+            selectedRoomRef.current = fallback?.id ?? null;
+          }
+        }
+      } else if (updated.joined) {
+        subscribeRoomRef.current(updated.id);
+      }
+    } catch (err) {
+      if (mounted.current) setError((err as Error).message);
+    } finally {
+      if (mounted.current) setRoomAction(null);
+    }
+  }
+
+  async function deleteRoom(room: StudyRoomSummary) {
+    if (!room.manageable || roomAction !== null) return;
+    setRoomAction({ id: room.id, kind: 'delete' });
+    setError('');
+    const wasActive = selectedRoomRef.current === room.id && selectedConversationRef.current === null;
+    try {
+      await studyApi.deleteRoom(room.id);
+      if (!mounted.current) return;
+      unsubscribeRoomRef.current(room.id);
+      replaceRooms(roomsRef.current.filter(item => item.id !== room.id));
+      if (wasActive) {
+        const fallback = fallbackRoom();
+        if (fallback) showRoom(fallback.id, fallback);
+      } else if (selectedRoomRef.current === room.id) {
+        selectedRoomRef.current = fallbackRoom()?.id ?? null;
       }
     } catch (err) {
       if (mounted.current) setError((err as Error).message);
@@ -437,21 +510,47 @@ export default function StudyRoom({ user }: { user: AuthUser }) {
         {rooms.length === 0 && <p className="study-muted">正在加载自习室...</p>}
         {rooms.map(room => {
           const busy = roomAction?.id === room.id;
-          const label = room.joined ? `进入${room.name}` : `加入${room.name}`;
-          return <button
-            key={room.id}
-            className={`study-channel study-room-channel ${!selected && selectedRoomId === room.id ? 'selected' : ''}`}
-            aria-label={label}
-            disabled={busy}
-            onClick={() => void joinRoom(room.id)}
-          >
-            {busy ? <Loader2 size={17} className="spin" /> : <MessageCircle size={17} />}
-            <span className="study-room-name"><strong>{room.name}</strong><small><Users size={12} />{room.memberCount} 人</small></span>
-            {!room.joined && <span className="study-room-action">加入</span>}
-            {unread[roomMessageKey(room.id)] > 0 && <b>{unread[roomMessageKey(room.id)]}</b>}
-          </button>;
+          const label = room.disabled ? `${room.name}（已禁用）` : room.joined ? `进入${room.name}` : `加入${room.name}`;
+          return <div key={room.id} className={`study-room-entry ${room.disabled ? 'disabled' : ''}`}>
+            <button
+              className={`study-channel study-room-channel ${!selected && selectedRoomId === room.id ? 'selected' : ''}`}
+              type="button"
+              aria-label={label}
+              disabled={busy || room.disabled}
+              onClick={() => void joinRoom(room.id)}
+            >
+              {busy && roomAction?.kind !== 'disable' && roomAction?.kind !== 'enable' ? <Loader2 size={17} className="spin" /> : <MessageCircle size={17} />}
+              <span className="study-room-name"><strong>{room.name}</strong><small><Users size={12} />{room.memberCount} 人{room.disabled && <em>已禁用</em>}</small></span>
+              {!room.joined && !room.disabled && <span className="study-room-action">加入</span>}
+              {unread[roomMessageKey(room.id)] > 0 && <b>{unread[roomMessageKey(room.id)]}</b>}
+            </button>
+            {room.manageable && !isDefaultRoom(room) && <div className="study-room-management" aria-label={`${room.name}管理`}>
+              <button
+                className="icon-button study-room-manage"
+                type="button"
+                title={room.disabled ? '启用自习室' : '禁用自习室'}
+                aria-label={room.disabled ? '启用自习室' : '禁用自习室'}
+                disabled={busy}
+                onClick={() => void toggleRoomStatus(room)}
+              >
+                {busy && (roomAction?.kind === 'disable' || roomAction?.kind === 'enable') ? <Loader2 size={15} className="spin" /> : <Power size={15} />}
+              </button>
+              <button
+                className="icon-button study-room-manage danger"
+                type="button"
+                title={`删除${room.name}`}
+                aria-label={`删除${room.name}`}
+                disabled={busy}
+                onClick={() => void deleteRoom(room)}
+              >
+                {busy && roomAction?.kind === 'delete' ? <Loader2 size={15} className="spin" /> : <Trash2 size={15} />}
+              </button>
+            </div>}
+          </div>;
         })}
       </div>
+
+      <AmbientSound />
 
       <h3>当前在线 <span>{online.length}</span></h3>
       <div className="study-people">

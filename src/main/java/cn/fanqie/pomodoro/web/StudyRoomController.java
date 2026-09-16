@@ -18,6 +18,13 @@ public class StudyRoomController {
     public RoomSummaryDto createRoom(@Valid @RequestBody CreateRoomRequest request) { return study.createRoom(request); }
     @PostMapping("/rooms/{roomId}/join")
     public RoomSummaryDto join(@PathVariable Long roomId) { return study.joinRoom(roomId); }
+    @PostMapping("/rooms/{roomId}/disable")
+    public RoomSummaryDto disable(@PathVariable Long roomId) { return study.disableRoom(roomId); }
+    @PostMapping("/rooms/{roomId}/enable")
+    public RoomSummaryDto enable(@PathVariable Long roomId) { return study.enableRoom(roomId); }
+    @DeleteMapping("/rooms/{roomId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@PathVariable Long roomId) { study.deleteRoom(roomId); }
     @DeleteMapping("/rooms/{roomId}/join")
     public RoomSummaryDto leave(@PathVariable Long roomId) { return study.leaveRoom(roomId); }
     @GetMapping("/rooms/{roomId}")

@@ -130,6 +130,52 @@ class StudyRoomApiIntegrationTest {
     }
 
     @Test
+    void roomCreatorCanDisableAndEnableTheirRoom() throws Exception {
+        var alice = student();
+        var bob = student();
+        String name = "暂时停用-" + UUID.randomUUID();
+        var created = mvc.perform(post("/api/study/rooms").session(alice).contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("name", name))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long roomId = json.readTree(created.getResponse().getContentAsString()).get("id").asLong();
+        String path = "/api/study/rooms/" + roomId;
+
+        mvc.perform(post(path + "/disable").session(bob)).andExpect(status().isForbidden());
+        mvc.perform(post(path + "/disable").session(alice))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.disabled").value(true))
+                .andExpect(jsonPath("$.manageable").value(true));
+        mvc.perform(post(path + "/join").session(bob)).andExpect(status().isForbidden());
+        mvc.perform(get(path + "/messages").session(alice)).andExpect(status().isForbidden());
+        mvc.perform(get(path + "/online").session(alice)).andExpect(status().isForbidden());
+        mvc.perform(post(path + "/enable").session(bob)).andExpect(status().isForbidden());
+        mvc.perform(post(path + "/enable").session(alice))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.disabled").value(false));
+        mvc.perform(post(path + "/join").session(bob)).andExpect(status().isOk());
+    }
+
+    @Test
+    void onlyRoomCreatorCanDeleteTheirRoom() throws Exception {
+        var alice = student();
+        var bob = student();
+        String name = "待删除房间-" + UUID.randomUUID();
+        var created = mvc.perform(post("/api/study/rooms").session(alice).contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("name", name))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long roomId = json.readTree(created.getResponse().getContentAsString()).get("id").asLong();
+        String path = "/api/study/rooms/" + roomId;
+
+        mvc.perform(delete(path).session(bob)).andExpect(status().isForbidden());
+        mvc.perform(delete(path).session(alice)).andExpect(status().isNoContent());
+        mvc.perform(get(path).session(alice)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/study/rooms").session(bob))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString(name))));
+    }
+
+    @Test
     void roomMessagesAreVisibleAndWritableOnlyAfterJoiningThatRoom() throws Exception {
         var alice = student();
         var bob = student();

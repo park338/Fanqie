@@ -49,9 +49,8 @@ public class StudyRoomService {
         Set<Long> joinedRoomIds = members.findByUserId(userId).stream()
                 .map(member -> member.getRoom().getId()).collect(Collectors.toSet());
         return rooms.findAllByOrderByCreatedAtDesc().stream()
-                .map(room -> new RoomSummaryDto(room.getId(), room.getRoomKey(), room.getName(),
-                        (int) members.countByRoomId(room.getId()),
-                        joinedRoomIds.contains(room.getId()) || DEFAULT_ROOM.equals(room.getRoomKey())))
+                .map(room -> summary(room,
+                        joinedRoomIds.contains(room.getId()) || DEFAULT_ROOM.equals(room.getRoomKey()), userId))
                 .toList();
     }
 
@@ -64,34 +63,70 @@ public class StudyRoomService {
         room.setRoomKey(UUID.randomUUID().toString());
         room.setName(name);
         room.setCreatedAt(now());
+        room.setOwner(requireUser(userId));
         room = rooms.save(room);
         ensureMember(room, userId);
-        return new RoomSummaryDto(room.getId(), room.getRoomKey(), room.getName(), 1, true);
+        return summary(room, true, userId);
     }
 
     @Transactional
     public RoomSummaryDto joinRoom(Long roomId) {
         Long userId = UserContext.requireUserId();
         StudyRoomEntity room = requireRoom(roomId);
+        requireEnabled(room);
         ensureMember(room, userId);
-        return summary(room, true);
+        return summary(room, true, userId);
     }
 
     @Transactional
     public RoomSummaryDto leaveRoom(Long roomId) {
         Long userId = UserContext.requireUserId();
         StudyRoomEntity room = requireRoom(roomId);
-        if (DEFAULT_ROOM.equals(room.getRoomKey())) return summary(room, true);
+        if (DEFAULT_ROOM.equals(room.getRoomKey())) return summary(room, true, userId);
         members.findByRoomIdAndUserId(roomId, userId).ifPresent(members::delete);
         members.flush();
-        return summary(room, false);
+        return summary(room, false, userId);
     }
 
     @Transactional(readOnly = true)
     public RoomSummaryDto room(Long roomId) {
         Long userId = UserContext.requireUserId();
         StudyRoomEntity room = requireRoom(roomId);
-        return summary(room, canAccess(room, userId));
+        return summary(room, canAccess(room, userId), userId);
+    }
+
+    @Transactional
+    public RoomSummaryDto disableRoom(Long roomId) {
+        return setDisabled(roomId, true);
+    }
+
+    @Transactional
+    public RoomSummaryDto enableRoom(Long roomId) {
+        return setDisabled(roomId, false);
+    }
+
+    @Transactional
+    public void deleteRoom(Long roomId) {
+        Long userId = UserContext.requireUserId();
+        StudyRoomEntity room = requireRoom(roomId);
+        if (DEFAULT_ROOM.equals(room.getRoomKey())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "公共自习室不能删除");
+        }
+        requireOwner(room, userId);
+        rooms.delete(room);
+        rooms.flush();
+    }
+
+    private RoomSummaryDto setDisabled(Long roomId, boolean disabled) {
+        Long userId = UserContext.requireUserId();
+        StudyRoomEntity room = requireRoom(roomId);
+        requireOwner(room, userId);
+        if (DEFAULT_ROOM.equals(room.getRoomKey())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "公共自习室不能禁用");
+        }
+        room.setDisabled(disabled);
+        rooms.save(room);
+        return summary(room, members.findByRoomIdAndUserId(roomId, userId).isPresent(), userId);
     }
 
     @Transactional
@@ -173,8 +208,11 @@ public class StudyRoomService {
         return rooms.findById(roomId).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "自习室不存在"));
     }
     private RoomSummaryDto summary(StudyRoomEntity room, boolean joined) {
+        return summary(room, joined, UserContext.requireUserId());
+    }
+    private RoomSummaryDto summary(StudyRoomEntity room, boolean joined, Long userId) {
         return new RoomSummaryDto(room.getId(), room.getRoomKey(), room.getName(),
-                (int) members.countByRoomId(room.getId()), joined);
+                (int) members.countByRoomId(room.getId()), joined, room.isDisabled(), isOwner(room, userId));
     }
     private List<ChatMessageDto> history(StudyRoomEntity room) {
         return messages.findTop50ByRoomIdOrderByCreatedAtDesc(room.getId()).stream()
@@ -192,11 +230,21 @@ public class StudyRoomService {
         member.setLastSeenAt(now); members.save(member);
     }
     private void requireAccess(StudyRoomEntity room, Long userId) {
+        requireEnabled(room);
         if (!canAccess(room, userId)) throw new ApiException(HttpStatus.FORBIDDEN, "请先加入自习室");
     }
     private boolean canAccess(StudyRoomEntity room, Long userId) {
-        return DEFAULT_ROOM.equals(room.getRoomKey())
-                || members.findByRoomIdAndUserId(room.getId(), userId).isPresent();
+        return !room.isDisabled() && (DEFAULT_ROOM.equals(room.getRoomKey())
+                || members.findByRoomIdAndUserId(room.getId(), userId).isPresent());
+    }
+    private void requireEnabled(StudyRoomEntity room) {
+        if (room.isDisabled()) throw new ApiException(HttpStatus.FORBIDDEN, "自习室已禁用");
+    }
+    private void requireOwner(StudyRoomEntity room, Long userId) {
+        if (!isOwner(room, userId)) throw new ApiException(HttpStatus.FORBIDDEN, "只有创建者可以管理自习室");
+    }
+    private boolean isOwner(StudyRoomEntity room, Long userId) {
+        return room.getOwner() != null && room.getOwner().getId().equals(userId);
     }
     private UserEntity requireUser(Long id) { return users.findById(id).filter(user -> user.getStatus().name().equals("ACTIVE")).orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "请先登录")); }
     private ChatMessageDto toDto(ChatMessageEntity value) { return new ChatMessageDto(value.getId(), value.getSender().getId(), value.getSender().getNickname(), value.getContent(), value.getMessageType(), value.getCreatedAt(), null); }

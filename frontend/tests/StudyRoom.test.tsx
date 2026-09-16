@@ -42,6 +42,7 @@ it('opens a private conversation, sends emoji, and retains a failed message for 
   });
   vi.stubGlobal('fetch', fetchMock);
   render(<StudyRoom user={{ id: 1, username: 'me', nickname: '我' }} />);
+  expect(screen.getByRole('heading', { name: '环境音' })).toBeInTheDocument();
   const user = userEvent.setup();
   await user.click(await screen.findByRole('button', { name: '私聊 小明' }));
   await screen.findByRole('heading', { name: '小明' });
@@ -246,4 +247,86 @@ it('subscribes to joined room topics and unsubscribes after leaving', async () =
 
   await user.click(screen.getByRole('button', { name: '退出自习室' }));
   await waitFor(() => expect(roomSubscription?.unsubscribed).toBe(true));
+});
+
+it('shows creator controls and disables a room from the room list', async () => {
+  const rooms = [
+    { id: 1, roomKey: 'default', name: '公共自习室', memberCount: 1, joined: true, disabled: false, manageable: false },
+    { id: 9, roomKey: 'math', name: '数学冲刺', memberCount: 1, joined: true, disabled: false, manageable: true }
+  ];
+  const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+    if (url === '/api/study/room') {
+      return Promise.resolve(new Response(JSON.stringify(rooms[0]), { status: 200 }));
+    }
+    if (url === '/api/study/rooms' && !init?.method) {
+      return Promise.resolve(new Response(JSON.stringify(rooms), { status: 200 }));
+    }
+    if (url === '/api/study/rooms/9/disable') {
+      rooms[1] = { ...rooms[1], disabled: true };
+      return Promise.resolve(new Response(JSON.stringify(rooms[1]), { status: 200 }));
+    }
+    if (url === '/api/study/rooms/9/enable') {
+      rooms[1] = { ...rooms[1], disabled: false };
+      return Promise.resolve(new Response(JSON.stringify(rooms[1]), { status: 200 }));
+    }
+    if (url === '/api/study/rooms/9/messages' || url === '/api/study/rooms/9/online') {
+      return Promise.resolve(new Response('[]', { status: 200 }));
+    }
+    if (url === '/api/study/messages' || url === '/api/study/online' || url === '/api/study/conversations') {
+      return Promise.resolve(new Response('[]', { status: 200 }));
+    }
+    return Promise.resolve(new Response('[]', { status: 200 }));
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(<StudyRoom user={{ id: 1, username: 'owner', nickname: '房主' }} />);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: '进入数学冲刺' }));
+  expect(screen.getByRole('button', { name: '禁用自习室' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '删除数学冲刺' })).toBeInTheDocument();
+
+  await user.click(screen.getByRole('button', { name: '禁用自习室' }));
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/study/rooms/9/disable', expect.objectContaining({ method: 'POST' })));
+  expect(await screen.findByRole('heading', { name: '公共自习室' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '启用自习室' })).toBeInTheDocument();
+
+  await user.click(screen.getByRole('button', { name: '启用自习室' }));
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/study/rooms/9/enable', expect.objectContaining({ method: 'POST' })));
+  expect(screen.getByRole('button', { name: '禁用自习室' })).toBeInTheDocument();
+});
+
+it('deletes a room and returns to the public room when it is active', async () => {
+  const rooms = [
+    { id: 1, roomKey: 'default', name: '公共自习室', memberCount: 1, joined: true, disabled: false, manageable: false },
+    { id: 9, roomKey: 'math', name: '数学冲刺', memberCount: 1, joined: true, disabled: false, manageable: true }
+  ];
+  const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+    if (url === '/api/study/room') {
+      return Promise.resolve(new Response(JSON.stringify(rooms[0]), { status: 200 }));
+    }
+    if (url === '/api/study/rooms' && !init?.method) {
+      return Promise.resolve(new Response(JSON.stringify(rooms), { status: 200 }));
+    }
+    if (url === '/api/study/rooms/9' && init?.method === 'DELETE') {
+      rooms.splice(1, 1);
+      return Promise.resolve(new Response(null, { status: 204 }));
+    }
+    if (url === '/api/study/rooms/9/messages' || url === '/api/study/rooms/9/online') {
+      return Promise.resolve(new Response('[]', { status: 200 }));
+    }
+    if (url === '/api/study/messages' || url === '/api/study/online' || url === '/api/study/conversations') {
+      return Promise.resolve(new Response('[]', { status: 200 }));
+    }
+    return Promise.resolve(new Response('[]', { status: 200 }));
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(<StudyRoom user={{ id: 1, username: 'owner', nickname: '房主' }} />);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: '进入数学冲刺' }));
+  await user.click(screen.getByRole('button', { name: '删除数学冲刺' }));
+
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/study/rooms/9', expect.objectContaining({ method: 'DELETE' })));
+  expect(await screen.findByRole('heading', { name: '公共自习室' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /数学冲刺/ })).not.toBeInTheDocument();
 });

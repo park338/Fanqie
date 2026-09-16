@@ -10,6 +10,8 @@
 .study-create-room .command { width: 100%; }
 .study-sidebar h3 { font-size: 12px; color: #62706c; font-weight: 600; margin: 22px 8px 10px; display: flex; justify-content: space-between; }
 .study-room-list { display: grid; gap: 4px; }
+.study-room-entry { display: flex; align-items: stretch; gap: 3px; min-width: 0; }
+.study-room-entry .study-room-channel { width: auto; flex: 1 1 auto; min-width: 0; }
 .study-channel, .study-person { width: 100%; display: flex; align-items: center; gap: 10px; padding: 12px 10px; background: transparent; border: 0; text-align: left; border-radius: 6px; color: inherit; cursor: pointer; }
 .study-channel span, .study-person > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .study-channel svg { flex: 0 0 auto; }
@@ -18,12 +20,29 @@
 .study-room-name strong { min-width: 0; overflow-wrap: anywhere; font-size: 13px; line-height: 1.3; }
 .study-room-name small { display: flex; align-items: center; gap: 4px; color: #6b7a74; font-size: 11px; font-weight: 400; line-height: 1.2; }
 .study-room-name small svg { flex: 0 0 auto; }
+.study-room-name small em { color: #9a6330; font-style: normal; }
 .study-room-action { flex: 0 0 auto; align-self: center; color: #2f7569; font-size: 11px; font-weight: 650; }
-.study-room-channel:disabled { cursor: wait; opacity: .7; }
+.study-room-channel:disabled { cursor: not-allowed; opacity: .7; }
+.study-room-management { display: flex; align-items: center; gap: 2px; }
+.study-room-management .icon-button { width: 30px; height: 30px; padding: 0; border-radius: 5px; }
+.study-room-management .icon-button.danger { color: #a2434c; }
+.study-room-management .icon-button.danger:hover { border-color: #d19aa0; background: #fff0f2; }
 .study-channel:hover, .study-person:hover { background: #e6efeb; }
 .study-channel.selected { background: #dcece5; color: #245744; font-weight: 600; }
 .study-channel b { background: #b63847; border-radius: 50%; color: white; min-width: 20px; line-height: 20px; text-align: center; font-size: 11px; }
 .study-sidebar button:focus-visible, .study-chat button:focus-visible { outline: 2px solid #4a907b; outline-offset: 2px; }
+.ambient-sound { margin: 20px 2px 0; padding: 14px 10px 12px; border-top: 1px solid #d5e0db; border-bottom: 1px solid #d5e0db; }
+.ambient-sound h3 { margin: 0 0 11px; justify-content: flex-start; gap: 6px; color: #405650; }
+.ambient-sound > label, .ambient-sound-volume label { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #62706c; font-size: 11px; font-weight: 600; }
+.ambient-sound select { width: 100%; min-height: 34px; margin-top: 5px; padding: 6px 8px; border: 1px solid #c1ccc6; border-radius: 6px; background: #fff; color: #24352f; font: inherit; font-size: 12px; }
+.ambient-sound select:focus { outline: 2px solid #4a907b; outline-offset: 1px; }
+.ambient-sound-volume { margin-top: 11px; }
+.ambient-sound-volume output { color: #62706c; font-variant-numeric: tabular-nums; font-weight: 500; }
+.ambient-sound-volume-control { display: flex; align-items: center; gap: 7px; margin-top: 5px; color: #55716a; }
+.ambient-sound-volume-control input[type='range'] { width: 100%; min-width: 0; accent-color: #4a907b; cursor: pointer; }
+.ambient-sound-toggle { width: 100%; margin-top: 11px; color: #245744; border-color: #b8d1c5; background: #fff; }
+.ambient-sound-toggle:hover { border-color: #83ad9d; background: #edf7f1; }
+.ambient-sound-error { margin: 8px 0 0; color: #9c3042; font-size: 11px; line-height: 1.4; }
 .study-avatar { display: grid; place-items: center; flex: 0 0 30px; height: 30px; border-radius: 50%; background: #d9e7ee; color: #31506d; font-size: 13px; }
 .study-chat { display: flex; flex-direction: column; position: relative; min-width: 0; min-height: 0; }
 .study-chat-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 24px; border-bottom: 1px solid #e0e7e3; }
@@ -67,7 +86,8 @@
   .study-sidebar-title { margin-bottom: 12px; }
   .study-create-room { margin-bottom: 12px; }
   .study-room-list { display: flex; overflow-x: auto; gap: 6px; padding: 0 2px 4px; }
-  .study-room-channel { width: min(220px, 78vw); flex: 0 0 min(220px, 78vw); }
+  .study-room-entry { width: min(290px, 86vw); flex: 0 0 min(290px, 86vw); }
+  .study-room-channel { width: auto; flex: 1 1 auto; }
   .study-sidebar h2 { margin-bottom: 12px; }
   .study-sidebar h3 { margin-top: 12px; }
   .study-people, .study-conversations { display: flex; overflow-x: auto; gap: 4px; }
