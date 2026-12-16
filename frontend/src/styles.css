@@ -3323,3 +3323,14 @@ select:focus {
 .theme-dark .chat-mascot {
   filter: drop-shadow(0 6px 9px rgba(0, 0, 0, 0.5));
 }
+
+/* Keep both mascot images mounted so walking starts instantly (Spring sends no-store headers,
+   so switching img src every short walk would re-download the multi-megabyte APNG). */
+.agent-dock .tomato-chibi .mascot-image {
+  position: absolute;
+  inset: 0;
+}
+.agent-dock .mascot-idle { display: block; }
+.agent-dock .mascot-walk { display: none; }
+.agent-dock.walking .mascot-idle { display: none; }
+.agent-dock.walking .mascot-walk { display: block; }

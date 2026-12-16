@@ -1958,7 +1958,8 @@ function WorkspaceApp(account: AccountProps) {
           onPointerDown={handleMascotPointerDown}
         >
           <span className="tomato-chibi" aria-hidden="true">
-            <img className="mascot-image" src={mascotWalking ? '/mascot-walk.png' : '/mascot.png'} alt="" draggable={false} />
+            <img className="mascot-image mascot-idle" src="/mascot.png" alt="" draggable={false} />
+            <img className="mascot-image mascot-walk" src="/mascot-walk.png" alt="" draggable={false} />
           </span>
         </button>
       </div>
