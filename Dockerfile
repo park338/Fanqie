@@ -36,6 +36,6 @@ COPY --from=backend-build /build/target/fanqie-pomodoro-1.0-SNAPSHOT.jar ./app.j
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
-  CMD wget -qO- "http://127.0.0.1:${FANQIE_SERVER_PORT}/api/settings" >/dev/null || exit 1
+  CMD wget -qO- "http://127.0.0.1:${FANQIE_SERVER_PORT}/api/health" >/dev/null || exit 1
 
 CMD ["sh", "-c", "java $JAVA_OPTS -jar /app/app.jar"]

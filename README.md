@@ -1,6 +1,14 @@
 # Fanqie
 
-单用户本地番茄钟 Web 应用，后端为 Spring Boot + MySQL，前端为 React + Vite。内置“小茄”智能体，可基于任务、番茄记录和今日安排生成时间管理建议与计划草稿。
+本地/可信内网使用的番茄钟 Web 应用（支持多账号与自习室），后端为 Spring Boot + MySQL，前端为 React + Vite。内置“小茄”智能体，可基于任务、番茄记录和今日安排生成时间管理建议与计划草稿。
+
+## 项目定位与部署范围
+
+本项目定位为**本地单机 / 可信内网**使用的番茄钟工具，默认**不面向公网开放**。
+
+- 多账号、自习室与小茄 AI 适合同一台机器或可信局域网内使用；不要把应用、MySQL 或 Docker 端口直接暴露到公网。
+- 登录 Session 保存在后端进程内存中：重启后端后需重新登录，也不支持多个后端实例共享会话。
+- 若确有公网部署需求，请先自行完成：Session 外置（如 Redis）、HTTPS 反向代理、Session Cookie 的 `Secure`/`SameSite` 配置、登录/注册与 AI 接口限流、关闭数据库公网端口等安全加固。
 
 ## 本地启动
 
@@ -49,10 +57,12 @@ Session 默认在整个浏览器会话连续 12 小时没有 HTTP 请求后过�
 
 ## 验证
 
+后端测试需要一个可用的 MySQL 8 实例和 `fanqie_test` 数据库（测试会通过 Flyway 自动建表）。在本地运行：
+
 ```powershell
 $env:FANQIE_DB_USERNAME="root"
 $env:FANQIE_DB_PASSWORD="你的 MySQL 密码"
-$env:FANQIE_DB_URL="jdbc:mysql://localhost:3306/fanqie_test?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&characterEncoding=utf8"
+$env:FANQIE_TEST_DB_URL="jdbc:mysql://localhost:3306/fanqie_test?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&characterEncoding=utf8"
 mvn test
 
 cd frontend
@@ -62,9 +72,16 @@ npm run build
 
 如需验收完整链路，可启动前后端后在浏览器中手动验证“创建任务 -> 完成番茄 -> 小茄生成计划 -> 确认加入今日安排”。
 
+## 持续集成
+
+仓库包含 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)，在推送到 `main`、向 `main` 提 Pull Request 或手动触发时运行：
+
+- 后端：启动 MySQL 8.0.34 服务并自动创建 `fanqie_test` 数据库，执行 `mvn -B -ntp test`；
+- 前端：在 Node 22 下执行 `npm ci`、`npm test`、`npm run build`。
+
 ## Docker 部署
 
-远程服务器推荐使用 Docker Compose 同时启动应用和 MySQL。先复制示例环境变量，并把密码和可选的 DeepSeek Key 改成自己的值：
+本地或可信内网服务器可使用 Docker Compose 同时启动应用和 MySQL（再次提醒：默认按本地单机/内网工具设计，不建议直接暴露公网）。先复制示例环境变量，并把密码和可选的 DeepSeek Key 改成自己的值：
 
 ```bash
 cp .env.example .env
@@ -77,3 +94,5 @@ vim .env
 docker compose up -d --build
 docker compose ps
 ```
+
+容器健康检查访问公开的 `GET /api/health` 端点，不会探测需要登录的业务接口。Windows 上也可以直接运行项目根目录的 `deploy.ps1`，按提示完成 `.env` 配置和一键部署。

@@ -75,6 +75,13 @@ class AuthApiIntegrationTest {
     }
 
     @Test
+    void healthEndpointIsPublicForContainerProbes() throws Exception {
+        mvc.perform(get("/api/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
+    }
+
+    @Test
     void anonymousRequestsCannotReachAnyBusinessApi() throws Exception {
         for (String path : new String[]{"/api/tasks", "/api/settings", "/api/timer", "/api/schedule/today",
                 "/api/stats/today", "/api/interruptions/today", "/api/agent/plans", "/api/study/room", "/ws"}) {
