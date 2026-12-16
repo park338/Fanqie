@@ -25,6 +25,23 @@ it('uses one tab identity across requests and reloads, and a different identity 
   expect(new Headers(fetchMock.mock.calls[3][1]?.headers).get('X-Fanqie-Tab')).not.toBe(first);
 });
 
+it('still creates a tab identity when randomUUID is missing in an insecure HTTP context', async () => {
+  vi.stubGlobal('navigator', { locks: undefined });
+  vi.stubGlobal('crypto', {
+    getRandomValues: (target: Uint8Array) => {
+      for (let i = 0; i < target.length; i += 1) target[i] = (i * 37 + 11) & 0xff;
+      return target;
+    }
+  });
+  const fetchMock = vi.fn((_url: string, _init?: RequestInit) => Promise.resolve(new Response('{}')));
+  vi.stubGlobal('fetch', fetchMock);
+  const { request } = await import('../src/api');
+  await request('/api/auth/me');
+  const tabHeader = new Headers(fetchMock.mock.calls[0][1]?.headers).get('X-Fanqie-Tab');
+  expect(tabHeader).toMatch(/^[0-9a-f-]{36}$/);
+  expect(sessionStorage.getItem('fanqie.tab')).toBe(tabHeader);
+});
+
 it('gives a duplicated tab its own identity when the original tab still owns the stored identity', async () => {
   const held = new Set<string>();
   vi.stubGlobal('navigator', { locks: { request: async (name: string, _options: unknown, callback: (lock: object | null) => Promise<void> | void) => {
