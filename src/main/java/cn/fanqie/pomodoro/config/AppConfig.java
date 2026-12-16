@@ -1,9 +1,12 @@
 package cn.fanqie.pomodoro.config;
 
+import java.net.http.HttpClient;
 import java.time.Clock;
+import java.time.Duration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -16,9 +19,18 @@ public class AppConfig {
         return Clock.systemDefaultZone();
     }
 
+    /**
+     * The agent client must fail fast: a hung DeepSeek endpoint used to block the
+     * request thread for as long as the socket stayed open.
+     */
     @Bean
-    RestClient restClient(RestClient.Builder builder) {
-        return builder.build();
+    RestClient restClient(RestClient.Builder builder, DeepSeekProperties properties) {
+        HttpClient httpClient = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(properties.connectTimeoutSeconds()))
+                .build();
+        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
+        requestFactory.setReadTimeout(Duration.ofSeconds(properties.timeoutSeconds()));
+        return builder.requestFactory(requestFactory).build();
     }
 
     @Bean

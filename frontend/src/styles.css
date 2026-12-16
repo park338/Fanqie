@@ -2902,3 +2902,424 @@ select:focus {
     justify-content: flex-start;
   }
 }
+
+/* Task estimate calibration badge */
+.task-meta .task-bias {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.task-meta .task-bias.over {
+  background: rgba(223, 75, 64, 0.14);
+  color: #a2342d;
+}
+
+.task-meta .task-bias.under {
+  background: rgba(47, 117, 105, 0.14);
+  color: #1f6156;
+}
+
+.theme-dark .task-meta .task-bias.over { color: #ffb3ab; }
+.theme-dark .task-meta .task-bias.under { color: #8fe0cf; }
+/* Dark theme brand title contrast */
+.theme-dark .brand h1 { color: #fff8f1; }
+/* Achievement unlock toast (top-right) */
+.achievement-toast-stack {
+  position: fixed;
+  top: 84px;
+  right: 24px;
+  z-index: 600;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(360px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.achievement-toast {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 38px 14px 14px;
+  border: 1px solid rgba(223, 75, 64, 0.26);
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(255, 252, 244, 0.98), rgba(255, 244, 226, 0.96) 55%, rgba(255, 236, 222, 0.96));
+  box-shadow: 0 18px 44px rgba(143, 48, 47, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  overflow: hidden;
+  pointer-events: auto;
+  color: #3b2a24;
+  animation: achievement-toast-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.achievement-toast::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: linear-gradient(180deg, #f2a33a, #df4b40);
+}
+
+.achievement-toast::after {
+  content: '';
+  position: absolute;
+  right: -34px;
+  top: -38px;
+  width: 110px;
+  height: 110px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 196, 94, 0.42), transparent 65%);
+  pointer-events: none;
+}
+
+@keyframes achievement-toast-in {
+  from { opacity: 0; transform: translateX(36px) scale(0.94); }
+  to { opacity: 1; transform: none; }
+}
+
+.achievement-toast-icon {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  font-size: 24px;
+  border-radius: 14px;
+  border: 1px solid rgba(242, 163, 58, 0.4);
+  background: linear-gradient(145deg, #fff7e6, #ffe2c4);
+  box-shadow: 0 8px 16px rgba(242, 163, 58, 0.22);
+}
+
+.achievement-toast-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.achievement-toast-eyebrow {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #b8742a;
+}
+
+.achievement-toast-body strong {
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 1.25;
+}
+
+.achievement-toast-body small {
+  font-size: 11px;
+  color: #7a5a48;
+  line-height: 1.45;
+}
+
+.achievement-toast-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #8a6a58;
+  cursor: pointer;
+}
+
+.achievement-toast-close:hover {
+  background: rgba(223, 75, 64, 0.1);
+  color: #9a2f2a;
+}
+
+.achievement-toast-progress {
+  position: absolute;
+  left: 4px;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #f2a33a, #df4b40);
+  transform-origin: left;
+  animation: achievement-toast-progress 6.5s linear both;
+}
+
+@keyframes achievement-toast-progress {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+.theme-dark .achievement-toast {
+  color: #fff4e6;
+  border-color: rgba(242, 163, 58, 0.35);
+  background: linear-gradient(135deg, rgba(48, 36, 34, 0.97), rgba(56, 38, 32, 0.96));
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45);
+}
+
+.theme-dark .achievement-toast-body small { color: #c9a78c; }
+.theme-dark .achievement-toast-eyebrow { color: #f6bd6a; }
+
+@media (max-width: 620px) {
+  .achievement-toast-stack { top: 72px; right: 12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .achievement-toast { animation: none !important; }
+}
+/* Mascot v2: supplied chibi image, draggable edge docking and bubble pop-in */
+.agent-dock {
+  position: fixed;
+  right: auto;
+  bottom: auto;
+  z-index: 30;
+  animation: none;
+  transform: none;
+  transition: left 0.3s ease, top 0.3s ease;
+  will-change: left, top;
+  pointer-events: none;
+}
+
+.agent-dock.dragging {
+  transition: none;
+  z-index: 60;
+}
+
+.agent-dock.walking {
+  transition: none;
+}
+
+.mascot-button {
+  position: relative;
+  width: 92px;
+  height: 136px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  overflow: visible;
+  cursor: grab;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.agent-dock.dragging .mascot-button {
+  cursor: grabbing;
+}
+
+.agent-dock .tomato-chibi,
+.agent-dock:hover .tomato-chibi,
+.agent-dock:focus-within .tomato-chibi {
+  position: relative;
+  left: auto;
+  bottom: auto;
+  width: 100%;
+  height: 100%;
+  display: block;
+  transform: none;
+  animation: none;
+  transform-origin: 50% 100%;
+}
+
+.mascot-image {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  transform-origin: 50% 92%;
+  filter: drop-shadow(0 10px 10px rgba(60, 28, 24, 0.22));
+  transition: transform 0.25s ease, filter 0.25s ease;
+  animation: mascot-breathe 3.6s ease-in-out infinite;
+}
+
+.agent-dock.dragging .mascot-image {
+  animation: mascot-grabbed 0.9s ease-in-out infinite;
+  filter: drop-shadow(0 24px 20px rgba(60, 28, 24, 0.34)) drop-shadow(0 0 14px rgba(223, 75, 64, 0.5));
+}
+
+@keyframes mascot-grabbed {
+  0%, 100% { transform: translateY(-10px) rotate(-5deg) scale(1.08); }
+  25% { transform: translateY(-15px) rotate(4deg) scale(1.1); }
+  50% { transform: translateY(-9px) rotate(-3deg) scale(1.06); }
+  75% { transform: translateY(-14px) rotate(5deg) scale(1.1); }
+}
+
+@keyframes mascot-breathe {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-3px) scale(1.015); }
+}
+
+@keyframes mascot-top-sway {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(3px) rotate(2deg); }
+}
+
+@keyframes mascot-left-sway {
+  0%, 100% { transform: rotate(-2deg) translateX(0); }
+  50% { transform: rotate(1deg) translateX(3px); }
+}
+
+@keyframes mascot-right-sway {
+  0%, 100% { transform: rotate(2deg) translateX(0); }
+  50% { transform: rotate(-1deg) translateX(-3px); }
+}
+
+.agent-dock[data-dock="top"] .mascot-image { animation: mascot-top-sway 4.2s ease-in-out infinite; }
+.agent-dock[data-dock="left"] .mascot-image { animation: mascot-left-sway 4.4s ease-in-out infinite; }
+.agent-dock[data-dock="right"] .mascot-image { animation: mascot-right-sway 4.6s ease-in-out infinite; }
+.agent-dock[data-dock="bottom"] .mascot-image { animation: mascot-breathe 3.6s ease-in-out infinite; }
+.agent-dock.walk-left .mascot-image { --mascot-flip: 1; }
+.agent-dock.walk-right .mascot-image { --mascot-flip: -1; }
+.agent-dock.walking .mascot-image { animation: none; transform: scaleX(var(--mascot-flip, 1)); }
+.agent-dock.dragging .mascot-image { animation: mascot-grabbed 0.9s ease-in-out infinite; }
+.agent-dock[data-dock="bottom"]:not(.dragging) .mascot-button:hover .mascot-image {
+  animation-play-state: paused;
+  transform: translateY(-4px) scale(1.05);
+}
+
+.agent-dock.dragging .mascot-image { animation: mascot-grabbed 0.9s ease-in-out infinite; }
+
+.agent-dock .mascot-bubble {
+  position: absolute;
+  display: block;
+  width: 222px;
+  padding: 10px 13px;
+  border: 1px solid rgba(223, 75, 64, 0.18);
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(255, 252, 246, 0.98), rgba(255, 244, 232, 0.96));
+  color: #4a3830;
+  font-size: 13px;
+  line-height: 1.55;
+  box-shadow: 0 14px 32px rgba(60, 28, 24, 0.16);
+  pointer-events: none;
+  transform-origin: 50% 100%;
+  animation: mascot-bubble-grow 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.agent-dock.dragging .mascot-bubble {
+  animation: none;
+  opacity: 0;
+  transform: scale(0.5);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+@keyframes mascot-bubble-grow {
+  0% { opacity: 0; transform: scale(0.35) translateY(10px); }
+  60% { opacity: 1; transform: scale(1.06) translateY(-2px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.agent-dock[data-dock="bottom"] .mascot-bubble {
+  left: auto;
+  right: 0;
+  bottom: calc(100% + 8px);
+  top: auto;
+  transform-origin: 85% 100%;
+}
+
+.agent-dock[data-dock="top"] .mascot-bubble {
+  left: 0;
+  right: auto;
+  top: calc(100% + 8px);
+  bottom: auto;
+  transform-origin: 15% 0%;
+}
+
+.agent-dock[data-dock="left"] .mascot-bubble {
+  left: calc(100% + 8px);
+  right: auto;
+  bottom: 24px;
+  top: auto;
+  transform-origin: 0% 100%;
+}
+
+.agent-dock[data-dock="right"] .mascot-bubble {
+  right: calc(100% + 8px);
+  left: auto;
+  bottom: 24px;
+  top: auto;
+  transform-origin: 100% 100%;
+}
+
+.theme-dark .agent-dock .mascot-bubble {
+  background: rgba(34, 44, 56, 0.96);
+  color: #f2ede4;
+  border-color: rgba(255, 250, 242, 0.14);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mascot-image,
+  .agent-dock .mascot-bubble { animation: none !important; }
+}
+
+/* Taller agent chat dialog: more room for the conversation history */
+.agent-chat {
+  height: min(660px, calc(100vh - 72px));
+  max-height: calc(100vh - 72px);
+  grid-template-rows: auto auto minmax(320px, 1fr) auto;
+}
+
+/* Leaning chibi resting on the chat dialog's top-left corner (pose matches reference, fully static) */
+.chat-mascot-mount {
+  position: absolute;
+  left: -34.5px;
+  top: -24px;
+  width: 85px;
+  height: 79px;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.chat-mascot-mount::before {
+  content: '';
+  position: absolute;
+  inset: 14px 16px 6px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(223, 75, 64, 0.14), transparent 70%);
+  filter: blur(5px);
+  z-index: -1;
+}
+
+.chat-mascot {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transform: none;
+  filter: drop-shadow(0 6px 9px rgba(60, 28, 24, 0.22));
+  animation: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.agent-chat .chat-head {
+  padding-left: 52px;
+  min-height: 40px;
+}
+
+@media (max-width: 620px) {
+  .chat-mascot-mount {
+    left: -26.5px;
+    top: -18.5px;
+    width: 65px;
+    height: 60.5px;
+  }
+  .agent-chat .chat-head {
+    padding-left: 44px;
+  }
+}
+
+.theme-dark .chat-mascot {
+  filter: drop-shadow(0 6px 9px rgba(0, 0, 0, 0.5));
+}

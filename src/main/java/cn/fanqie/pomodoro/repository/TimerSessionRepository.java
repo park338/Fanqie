@@ -13,4 +13,7 @@ public interface TimerSessionRepository extends JpaRepository<TimerSessionEntity
     List<TimerSessionEntity> findTop10ByUserIdOrderByStartedAtDesc(Long userId);
 
     List<TimerSessionEntity> findByUserIdAndStartedAtBetweenOrderByStartedAtDesc(Long userId, LocalDateTime start, LocalDateTime end);
+
+    /** All completed focus sessions of a user, oldest first (streak and achievement rules). */
+    List<TimerSessionEntity> findByUserIdAndModeAndStatusOrderByStartedAtAsc(Long userId, TimerMode mode, SessionStatus status);
 }

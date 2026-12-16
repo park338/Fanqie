@@ -49,6 +49,12 @@ public class SettingEntity {
     private String theme;
 
     @Column(nullable = false)
+    private boolean overtimeEnabled;
+
+    @Column(nullable = false)
+    private boolean autoStartNext;
+
+    @Column(nullable = false)
     private LocalDateTime createdAt;
 
     @Column(nullable = false)
@@ -66,6 +72,8 @@ public class SettingEntity {
         entity.alarmRepeat = false;
         entity.alarmVolume = 50;
         entity.theme = "system";
+        entity.overtimeEnabled = false;
+        entity.autoStartNext = false;
         entity.createdAt = now;
         entity.updatedAt = now;
         return entity;
@@ -155,6 +163,22 @@ public class SettingEntity {
 
     public void setTheme(String theme) {
         this.theme = theme;
+    }
+
+    public boolean isOvertimeEnabled() {
+        return overtimeEnabled;
+    }
+
+    public void setOvertimeEnabled(boolean overtimeEnabled) {
+        this.overtimeEnabled = overtimeEnabled;
+    }
+
+    public boolean isAutoStartNext() {
+        return autoStartNext;
+    }
+
+    public void setAutoStartNext(boolean autoStartNext) {
+        this.autoStartNext = autoStartNext;
     }
 
     public LocalDateTime getCreatedAt() {

@@ -1,7 +1,6 @@
 import {
   AlertCircle,
   Bell,
-  Bot,
   CalendarClock,
   Check,
   ChevronDown,
@@ -25,13 +24,16 @@ import {
   WandSparkles,
   X
 } from 'lucide-react';
-import { CSSProperties, FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { CSSProperties, FormEvent, PointerEvent as ReactPointerEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import AuthGate, { AccountMenu } from './AuthGate';
 import type { AccountProps } from './AuthGate';
 import StudyRoom from './StudyRoom';
+import ReviewPage from './ReviewPage';
+import { badgeEmojiFor } from './achievementMeta';
 import { scheduleTimesForDailyPlan } from './timeMaster';
 import type {
+  Achievements,
   AgentPlan,
   Interruption,
   ScheduleBlock,
@@ -60,7 +62,9 @@ const defaultSettings: Settings = {
   alarmSound: 'simple-notification',
   alarmRepeat: false,
   alarmVolume: 50,
-  theme: 'system'
+  theme: 'system',
+  overtimeEnabled: false,
+  autoStartNext: false
 };
 
 const modeLabels: Record<TimerMode, string> = {
@@ -83,6 +87,56 @@ const mascotGreetings = [
   '有压力就点我，我们把它拆小。'
 ];
 
+type MascotDock = 'bottom' | 'top' | 'left' | 'right';
+
+const MASCOT_WIDTH = 92;
+const MASCOT_HEIGHT = 136;
+const MASCOT_MARGIN = 14;
+const MASCOT_WALK_PX_PER_SECOND = 30;
+
+function mascotBubbleText(text: string) {
+  return `${text.replace(/[。.！!？?]+$/u, '')}~`;
+}
+
+function mascotDockPositionFor(
+  dock: MascotDock,
+  offsets: Record<MascotDock, number>,
+  viewport: { width: number; height: number }
+) {
+  const maxLeft = Math.max(MASCOT_MARGIN, viewport.width - MASCOT_WIDTH - MASCOT_MARGIN);
+  const maxTop = Math.max(MASCOT_MARGIN, viewport.height - MASCOT_HEIGHT - MASCOT_MARGIN);
+  const spanX = Math.max(1, maxLeft - MASCOT_MARGIN);
+  const spanY = Math.max(1, maxTop - MASCOT_MARGIN);
+  const t = Math.min(1, Math.max(0, offsets[dock]));
+  if (dock === 'top') return { left: MASCOT_MARGIN + t * spanX, top: MASCOT_MARGIN };
+  if (dock === 'left') return { left: MASCOT_MARGIN, top: MASCOT_MARGIN + t * spanY };
+  if (dock === 'right') return { left: maxLeft, top: MASCOT_MARGIN + t * spanY };
+  return { left: MASCOT_MARGIN + t * spanX, top: maxTop };
+}
+
+function nearestMascotEdge(x: number, y: number, viewportWidth: number, viewportHeight: number): MascotDock {
+  const centerX = x + MASCOT_WIDTH / 2;
+  const centerY = y + MASCOT_HEIGHT / 2;
+  const candidates: Array<[MascotDock, number]> = [
+    ['top', centerY],
+    ['bottom', viewportHeight - centerY],
+    ['left', centerX],
+    ['right', viewportWidth - centerX]
+  ];
+  return candidates.reduce((best, item) => item[1] < best[1] ? item : best)[0];
+}
+
+function mascotDockFraction(x: number, y: number, dock: MascotDock, viewportWidth: number, viewportHeight: number) {
+  const maxLeft = Math.max(MASCOT_MARGIN, viewportWidth - MASCOT_WIDTH - MASCOT_MARGIN);
+  const maxTop = Math.max(MASCOT_MARGIN, viewportHeight - MASCOT_HEIGHT - MASCOT_MARGIN);
+  const spanX = Math.max(1, maxLeft - MASCOT_MARGIN);
+  const spanY = Math.max(1, maxTop - MASCOT_MARGIN);
+  const fraction = dock === 'top' || dock === 'bottom'
+    ? (x - MASCOT_MARGIN) / spanX
+    : (y - MASCOT_MARGIN) / spanY;
+  return Math.min(1, Math.max(0, fraction));
+}
+
 const welcomeCopy = '今天不用一下子处理所有事情。\nFanqie 正在整理你的任务、时间块和番茄节奏，先让注意力有一个安静的入口。';
 const welcomeDurationMs = 3600;
 const welcomeTypingIntervalMs = 48;
@@ -97,7 +151,14 @@ interface ChatMessage {
   warnings?: string[];
 }
 
-type AppPage = 'HOME' | 'TIME_MASTER' | 'STUDY';
+interface AchievementToastItem {
+  id: number;
+  code: string;
+  title: string;
+  description: string;
+}
+
+type AppPage = 'HOME' | 'TIME_MASTER' | 'STUDY' | 'REVIEW';
 type ScheduleView = 'TODAY' | 'WEEK';
 type ScheduleDraft = ScheduleInput;
 
@@ -241,6 +302,19 @@ function taskPriorityLabel(priority: number) {
   return priority === 1 ? '高优先级' : priority === 3 ? '低优先级' : '中优先级';
 }
 
+function taskEstimateNote(task: Task): { text: string; kind: 'over' | 'under' } | null {
+  if (task.estimatedPomodoros <= 0) return null;
+  if (task.completedPomodoros > task.estimatedPomodoros) {
+    const percent = Math.round(((task.completedPomodoros - task.estimatedPomodoros) / task.estimatedPomodoros) * 100);
+    return { text: `超出预估 ${percent}%`, kind: 'over' };
+  }
+  if (task.done && task.completedPomodoros < task.estimatedPomodoros) {
+    const percent = Math.round(((task.estimatedPomodoros - task.completedPomodoros) / task.estimatedPomodoros) * 100);
+    return { text: `比预估省 ${percent}%`, kind: 'under' };
+  }
+  return null;
+}
+
 function durationLabel(startAt: string, endAt: string) {
   const start = new Date(startAt).getTime();
   const end = new Date(endAt).getTime();
@@ -284,6 +358,7 @@ function WorkspaceApp(account: AccountProps) {
   const [interruptions, setInterruptions] = useState<Interruption[]>([]);
   const [selectedMode, setSelectedMode] = useState<TimerMode>('POMODORO');
   const [localRemaining, setLocalRemaining] = useState(defaultSettings.workMinutes * 60);
+  const [localOvertime, setLocalOvertime] = useState(0);
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [newTaskPomodoros, setNewTaskPomodoros] = useState(1);
   const [newTaskCourse, setNewTaskCourse] = useState('');
@@ -317,12 +392,40 @@ function WorkspaceApp(account: AccountProps) {
     }
   ]);
   const [mascotGreeting, setMascotGreeting] = useState(mascotGreetings[0]);
+  const [mascotDock, setMascotDock] = useState<MascotDock>('bottom');
+  const [mascotOffsets, setMascotOffsets] = useState<Record<MascotDock, number>>({
+    bottom: 0.9,
+    top: 0.5,
+    left: 0.5,
+    right: 0.5
+  });
+  const [mascotDragging, setMascotDragging] = useState(false);
+  const [mascotDragPosition, setMascotDragPosition] = useState<{ left: number; top: number } | null>(null);
+  const [mascotWalking, setMascotWalking] = useState(false);
+  const [mascotWalkDirection, setMascotWalkDirection] = useState<'left' | 'right'>('right');
+  const mascotOffsetsRef = useRef<Record<MascotDock, number>>({ bottom: 0.9, top: 0.5, left: 0.5, right: 0.5 });
+  const [mascotViewport, setMascotViewport] = useState(() => ({
+    width: typeof window === 'undefined' ? 1024 : window.innerWidth,
+    height: typeof window === 'undefined' ? 768 : window.innerHeight
+  }));
+  const mascotDragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    offsetX: number;
+    offsetY: number;
+    moved: boolean;
+  } | null>(null);
+  const mascotSuppressClickRef = useRef(false);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [welcomeOpen, setWelcomeOpen] = useState(true);
   const [welcomeTextLength, setWelcomeTextLength] = useState(0);
   const [welcomeProgress, setWelcomeProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [achievementToasts, setAchievementToasts] = useState<AchievementToastItem[]>([]);
+  const achievementSeenRef = useRef<{ codes: Set<string>; ready: boolean } | null>(null);
+  const toastSeqRef = useRef(0);
   const completingRef = useRef(false);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const welcomeFrameRef = useRef<number | null>(null);
@@ -338,9 +441,18 @@ function WorkspaceApp(account: AccountProps) {
   const progress = 1 - localRemaining / Math.max(displayTotalSeconds, 1);
   const ringStyle = { '--progress': `${Math.max(0, Math.min(1, progress)) * 360}deg` } as CSSProperties;
   const canChangeMode = !timer || timer.status === 'NEW';
-  const timerHint = timer?.status === 'NEW' && timer.mode !== displayMode
-    ? `${modeLabels[displayMode]}准备开始`
-    : timer?.hint ?? '准备开始';
+  const isOvertime = Boolean(
+    settings.overtimeEnabled
+      && displayMode === 'POMODORO'
+      && localRemaining <= 0
+      && (timer?.status === 'PLAYING' || timer?.status === 'PAUSED')
+      && (timer?.status === 'PLAYING' || localOvertime > 0)
+  );
+  const timerHint = isOvertime
+    ? timer?.status === 'PAUSED' ? '加班已暂停，点击继续或完成' : '加班中，点击“完成”结束本段'
+    : timer?.status === 'NEW' && timer.mode !== displayMode
+      ? `${modeLabels[displayMode]}准备开始`
+      : timer?.hint ?? '准备开始';
   const visibleWelcomeText = welcomeCopy.slice(0, welcomeTextLength);
   const todayKey = toInputDate(new Date());
   const scheduleEndKey = scheduleView === 'TODAY' ? todayKey : addLocalDays(todayKey, 6);
@@ -379,17 +491,75 @@ function WorkspaceApp(account: AccountProps) {
     setTimer(nextTimer);
     setSelectedMode(nextTimer.mode);
     setLocalRemaining(nextTimer.remainingSeconds);
+    setLocalOvertime(nextTimer.overtimeSeconds ?? 0);
     setSchedule(nextSchedule);
     setStats(nextStats);
     setStatsTrend(nextTrend);
     setInterruptions(nextInterruptions);
   }, []);
 
+  const dismissAchievementToast = useCallback((id: number) => {
+    setAchievementToasts((current) => current.filter((item) => item.id !== id));
+  }, []);
+
+  const processAchievements = useCallback((data: Achievements) => {
+    const storageKey = `fanqie:achievements-seen:${account.user.id}`;
+    if (!achievementSeenRef.current) {
+      let stored: string[] | null = null;
+      try {
+        const raw = localStorage.getItem(storageKey);
+        stored = raw ? JSON.parse(raw) as string[] : null;
+      } catch {
+        stored = null;
+      }
+      achievementSeenRef.current = { codes: new Set(Array.isArray(stored) ? stored : []), ready: stored !== null };
+    }
+    const seen = achievementSeenRef.current;
+    const items = Array.isArray(data.items) ? data.items : [];
+    const unlocked = items.filter((item) => item.unlocked);
+    const fresh = seen.ready ? unlocked.filter((item) => !seen.codes.has(item.code)) : [];
+    unlocked.forEach((item) => seen.codes.add(item.code));
+    seen.ready = true;
+    try {
+      localStorage.setItem(storageKey, JSON.stringify([...seen.codes]));
+    } catch {
+      // Private mode or full storage: the toast still works for this page visit.
+    }
+    if (fresh.length === 0) return;
+    const incoming = fresh.map((item) => ({
+      id: ++toastSeqRef.current,
+      code: item.code,
+      title: item.title,
+      description: item.description
+    }));
+    setAchievementToasts((current) => [...current, ...incoming].slice(-4));
+    incoming.forEach((toast) => {
+      window.setTimeout(() => {
+        setAchievementToasts((current) => current.filter((item) => item.id !== toast.id));
+      }, 6500);
+    });
+  }, [account.user.id]);
+
+  const syncAchievements = useCallback(async () => {
+    try {
+      processAchievements(await api.achievements());
+    } catch {
+      // Achievement checks must never block the timer.
+    }
+  }, [processAchievements]);
+
   useEffect(() => {
     refresh()
+      .then(() => { void syncAchievements(); })
       .catch((ex: Error) => setError(ex.message))
       .finally(() => setLoading(false));
-  }, [refresh]);
+  }, [refresh, syncAchievements]);
+
+  useEffect(() => {
+    const onActivity = () => { void syncAchievements(); };
+    window.addEventListener('fanqie:activity', onActivity);
+    return () => window.removeEventListener('fanqie:activity', onActivity);
+  }, [syncAchievements]);
 
   useEffect(() => {
     if (loading || !welcomeOpen) return;
@@ -506,6 +676,9 @@ function WorkspaceApp(account: AccountProps) {
     const id = window.setInterval(() => {
       setLocalRemaining((remaining) => {
         if (remaining <= 1) {
+          if (settings.overtimeEnabled && timer.mode === 'POMODORO') {
+            return 0;
+          }
           if (!completingRef.current) {
             completingRef.current = true;
             void completeTimer();
@@ -516,8 +689,16 @@ function WorkspaceApp(account: AccountProps) {
       });
     }, 1000);
     return () => window.clearInterval(id);
-  }, [timer]);
+  }, [timer, settings.overtimeEnabled]);
 
+  // Count up once the planned duration is over and overtime mode is on.
+  useEffect(() => {
+    if (!timer || timer.status !== 'PLAYING' || !isOvertime) return;
+    const id = window.setInterval(() => {
+      setLocalOvertime((seconds) => seconds + 1);
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [timer, isOvertime]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (welcomeOpen && !loading) return;
@@ -547,6 +728,141 @@ function WorkspaceApp(account: AccountProps) {
     }, 12000);
     return () => window.clearInterval(id);
   }, []);
+
+  useEffect(() => {
+    const onResize = () => setMascotViewport({ width: window.innerWidth, height: window.innerHeight });
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const mascotDockPosition = mascotDockPositionFor(mascotDock, mascotOffsets, mascotViewport);
+  const mascotStyle: CSSProperties = mascotDragging && mascotDragPosition
+    ? {
+        left: mascotDragPosition.left,
+        top: mascotDragPosition.top,
+        right: 'auto',
+        bottom: 'auto',
+        transition: 'none'
+      }
+    : {
+        left: mascotDockPosition.left,
+        top: mascotDockPosition.top,
+        right: 'auto',
+        bottom: 'auto'
+      };
+  const mascotBubble = mascotBubbleText(mascotGreeting);
+
+  // While docked to the bottom edge, take a short slow walk now and then.
+  // Position is advanced per animation frame (≈0.5px/frame at 30px/s) instead of a long CSS jump.
+  useEffect(() => {
+    mascotOffsetsRef.current = mascotOffsets;
+  }, [mascotOffsets]);
+
+  useEffect(() => {
+    if (mascotDock !== 'bottom' || mascotDragging || agentOpen) {
+      setMascotWalking(false);
+      return;
+    }
+    let cancelled = false;
+    let frame = 0;
+    let pauseTimer = 0;
+
+    const scheduleWalk = () => {
+      pauseTimer = window.setTimeout(walk, 4000 + Math.random() * 4000);
+    };
+
+    const walk = () => {
+      if (cancelled) return;
+      const spanPx = Math.max(1, window.innerWidth - MASCOT_WIDTH - 2 * MASCOT_MARGIN);
+      const currentPx = Math.min(1, Math.max(0, mascotOffsetsRef.current.bottom)) * spanPx;
+      const canWalkLeft = currentPx > 30;
+      const canWalkRight = spanPx - currentPx > 30;
+      if (!canWalkLeft && !canWalkRight) {
+        scheduleWalk();
+        return;
+      }
+      let direction = Math.random() < 0.5 ? -1 : 1;
+      if (direction < 0 && !canWalkLeft) direction = 1;
+      if (direction > 0 && !canWalkRight) direction = -1;
+      const room = direction < 0 ? currentPx : spanPx - currentPx;
+      const distance = Math.min(room, 36 + Math.random() * 84);
+      const startPx = currentPx;
+      const targetPx = currentPx + direction * distance;
+      const duration = (distance / MASCOT_WALK_PX_PER_SECOND) * 1000;
+      setMascotWalking(true);
+      setMascotWalkDirection(direction < 0 ? 'left' : 'right');
+      const startedAt = performance.now();
+      const frameStep = () => {
+        if (cancelled) return;
+        const progress = Math.min(1, (performance.now() - startedAt) / duration);
+        const px = startPx + (targetPx - startPx) * progress;
+        const fraction = Math.max(0, Math.min(1, px / spanPx));
+        mascotOffsetsRef.current = { ...mascotOffsetsRef.current, bottom: fraction };
+        setMascotOffsets((current) => ({ ...current, bottom: fraction }));
+        if (progress < 1) {
+          frame = window.requestAnimationFrame(frameStep);
+        } else {
+          setMascotWalking(false);
+          scheduleWalk();
+        }
+      };
+      frame = window.requestAnimationFrame(frameStep);
+    };
+
+    pauseTimer = window.setTimeout(walk, 3000 + Math.random() * 3000);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(pauseTimer);
+      window.cancelAnimationFrame(frame);
+      setMascotWalking(false);
+    };
+  }, [mascotDock, mascotDragging, agentOpen]);
+
+  // Global pointer listeners while dragging, so releasing outside the button still snaps.
+  useEffect(() => {
+    if (!mascotDragging) return;
+    const handleMove = (event: PointerEvent) => {
+      const drag = mascotDragRef.current;
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      const dx = event.clientX - drag.startX;
+      const dy = event.clientY - drag.startY;
+      if (!drag.moved && Math.hypot(dx, dy) < 6) return;
+      drag.moved = true;
+      mascotSuppressClickRef.current = true;
+      const maxX = Math.max(0, window.innerWidth - MASCOT_WIDTH);
+      const maxY = Math.max(0, window.innerHeight - MASCOT_HEIGHT);
+      const nextLeft = Math.min(maxX, Math.max(0, event.clientX - drag.offsetX));
+      const nextTop = Math.min(maxY, Math.max(0, event.clientY - drag.offsetY));
+      setMascotDragPosition({ left: nextLeft, top: nextTop });
+    };
+    const handleUp = (event: PointerEvent) => {
+      const drag = mascotDragRef.current;
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      mascotDragRef.current = null;
+      const wasDragged = drag.moved;
+      if (wasDragged) {
+        const maxX = Math.max(0, window.innerWidth - MASCOT_WIDTH);
+        const maxY = Math.max(0, window.innerHeight - MASCOT_HEIGHT);
+        const endLeft = Math.min(maxX, Math.max(0, event.clientX - drag.offsetX));
+        const endTop = Math.min(maxY, Math.max(0, event.clientY - drag.offsetY));
+        const edge = nearestMascotEdge(endLeft, endTop, window.innerWidth, window.innerHeight);
+        const fraction = mascotDockFraction(endLeft, endTop, edge, window.innerWidth, window.innerHeight);
+        setMascotDock(edge);
+        setMascotOffsets((current) => ({ ...current, [edge]: fraction }));
+        setMascotViewport({ width: window.innerWidth, height: window.innerHeight });
+      }
+      setMascotDragging(false);
+      setMascotDragPosition(null);
+    };
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', handleUp);
+    window.addEventListener('pointercancel', handleUp);
+    return () => {
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleUp);
+      window.removeEventListener('pointercancel', handleUp);
+    };
+  }, [mascotDragging]);
 
   useEffect(() => {
     const checkSchedule = () => {
@@ -607,6 +923,7 @@ function WorkspaceApp(account: AccountProps) {
     const seconds = modeDuration(settings, mode);
     setSelectedMode(mode);
     setLocalRemaining(seconds);
+    setLocalOvertime(0);
     setTimer((current) => current && current.status === 'NEW'
       ? { ...current, mode, totalSeconds: seconds, remainingSeconds: seconds, hint: `${modeLabels[mode]}准备开始` }
       : current);
@@ -659,11 +976,13 @@ function WorkspaceApp(account: AccountProps) {
     setStats(nextStats);
     setStatsTrend(nextTrend);
     setInterruptions(nextInterruptions);
+    void syncAchievements();
   }
 
   function setTimerAndRemaining(next: TimerState) {
     setTimer(next);
     setLocalRemaining(next.remainingSeconds);
+    setLocalOvertime(next.overtimeSeconds ?? 0);
   }
 
   function notify(message: string) {
@@ -842,6 +1161,7 @@ function WorkspaceApp(account: AccountProps) {
           warnings: nextAdvice.warnings
         });
       }
+      void syncAchievements();
     } catch (ex) {
       const message = ex instanceof Error ? ex.message : '小茄暂时没接上，请稍后再试。';
       setError(message);
@@ -874,6 +1194,35 @@ function WorkspaceApp(account: AccountProps) {
     await run(() => api.rejectPlan(plan.draftId), () => {
       addAgentMessage({ role: 'agent', text: `已拒绝「${plan.title}」，我不会把它加入今日安排。` });
     });
+  }
+
+  function handleMascotPointerDown(event: ReactPointerEvent<HTMLButtonElement>) {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    const current = mascotDragging && mascotDragPosition ? mascotDragPosition : mascotDockPosition;
+    mascotDragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      offsetX: event.clientX - current.left,
+      offsetY: event.clientY - current.top,
+      moved: false
+    };
+    mascotSuppressClickRef.current = false;
+    setMascotDragging(true);
+    setMascotDragPosition(current);
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // Pointer capture is best-effort; window listeners still track the drag.
+    }
+  }
+
+  function handleMascotClick() {
+    if (mascotSuppressClickRef.current) {
+      mascotSuppressClickRef.current = false;
+      return;
+    }
+    setAgentOpen(true);
   }
 
   function switchPage(page: AppPage) {
@@ -912,6 +1261,7 @@ function WorkspaceApp(account: AccountProps) {
       timeMasterProgressValue.current = 0;
       setSelectedTimeMasterPhase(0);
       setTimeMasterRationaleOpen(false);
+      void syncAchievements();
     } catch (ex) {
       setError(ex instanceof Error ? ex.message : '时间管理大师生成失败');
     } finally {
@@ -1255,6 +1605,7 @@ function WorkspaceApp(account: AccountProps) {
             时间管理大师
           </button>
           <button className={activePage === 'STUDY' ? 'active' : ''} type="button" onClick={() => switchPage('STUDY')}>自习室</button>
+          <button className={activePage === 'REVIEW' ? 'active' : ''} type="button" onClick={() => switchPage('REVIEW')}>复盘</button>
         </nav>
         <div className="top-actions">
           <AccountMenu {...account} />
@@ -1266,6 +1617,29 @@ function WorkspaceApp(account: AccountProps) {
           </button>
         </div>
       </header>
+
+      <div className="achievement-toast-stack" aria-live="polite" aria-atomic="false">
+        {achievementToasts.map((toast) => (
+          <article className="achievement-toast" key={toast.id} role="status">
+            <span className="achievement-toast-icon" aria-hidden="true">{badgeEmojiFor(toast.code)}</span>
+            <div className="achievement-toast-body">
+              <span className="achievement-toast-eyebrow">成就解锁 · ACHIEVEMENT</span>
+              <strong>{toast.title}</strong>
+              <small>{toast.description}</small>
+            </div>
+            <button
+              type="button"
+              className="achievement-toast-close"
+              title="关闭"
+              aria-label={`关闭成就通知 ${toast.title}`}
+              onClick={() => dismissAchievementToast(toast.id)}
+            >
+              <X size={14} />
+            </button>
+            <span className="achievement-toast-progress" aria-hidden="true" />
+          </article>
+        ))}
+      </div>
 
       {error && (
         <div className="toast" role="alert">
@@ -1305,17 +1679,24 @@ function WorkspaceApp(account: AccountProps) {
 
           <div className={`timer-ring mode-${displayMode.toLowerCase().replace('_', '-')}`} style={ringStyle}>
             <div className="timer-core">
-              <span>{modeLabels[displayMode]}</span>
-              <strong>{formatSeconds(localRemaining)}</strong>
+              <span>{isOvertime ? (timer?.status === 'PAUSED' ? '加班暂停' : '加班中') : modeLabels[displayMode]}</span>
+              <strong>{isOvertime ? `+${formatSeconds(localOvertime)}` : formatSeconds(localRemaining)}</strong>
               <small>{timerHint}</small>
             </div>
           </div>
 
           <div className="timer-controls">
-            <button className="command primary" onClick={toggleTimer} disabled={busy}>
-              {timer?.status === 'PLAYING' ? <Pause size={18} /> : <Play size={18} />}
-              <span>{timer?.status === 'PLAYING' ? '暂停' : '开始'}</span>
-            </button>
+            {isOvertime && timer?.status === 'PLAYING' ? (
+              <button className="command primary" onClick={completeTimer} disabled={busy}>
+                <Check size={18} />
+                <span>完成</span>
+              </button>
+            ) : (
+              <button className="command primary" onClick={toggleTimer} disabled={busy}>
+                {timer?.status === 'PLAYING' ? <Pause size={18} /> : <Play size={18} />}
+                <span>{timer?.status === 'PLAYING' ? '暂停' : '开始'}</span>
+              </button>
+            )}
             <button className="command" onClick={resetTimer} disabled={busy}>
               <RotateCcw size={18} />
               <span>重置</span>
@@ -1429,6 +1810,10 @@ function WorkspaceApp(account: AccountProps) {
                     <span>{task.taskType || '学习任务'}</span>
                     <span className={`priority priority-${task.priority}`}>{taskPriorityLabel(task.priority)}</span>
                     {task.dueDate && <span>截止 {task.dueDate}</span>}
+                    {(() => {
+                      const note = taskEstimateNote(task);
+                      return note ? <span className={`task-bias ${note.kind}`}>{note.text}</span> : null;
+                    })()}
                   </div>
                   <div className="pomodoro-count">
                     <span>{task.completedPomodoros}/{task.estimatedPomodoros}</span>
@@ -1559,36 +1944,32 @@ function WorkspaceApp(account: AccountProps) {
         </section>
       </section>
 
-      <div className={`agent-dock ${agentOpen ? 'hidden' : ''}`}>
-        <div className="mascot-bubble">{mascotGreeting}</div>
-        <button className="mascot-button" aria-label="打开小茄聊天" title="打开小茄聊天" onClick={() => setAgentOpen(true)}>
+      <div
+        className={`agent-dock ${agentOpen ? 'hidden' : ''} ${mascotDragging ? 'dragging' : ''} ${mascotWalking ? 'walking' : ''} walk-${mascotWalkDirection}`}
+        data-dock={mascotDock}
+        style={mascotStyle}
+      >
+        <div className="mascot-bubble" key={`${mascotDock}-${mascotGreeting}`}>{mascotBubble}</div>
+        <button
+          type="button"
+          className="mascot-button"
+          aria-label="打开小茄聊天"
+          onClick={handleMascotClick}
+          onPointerDown={handleMascotPointerDown}
+        >
           <span className="tomato-chibi" aria-hidden="true">
-            <span className="tomato-shadow" />
-            <span className="tomato-leaf crown" />
-            <span className="tomato-leaf left" />
-            <span className="tomato-leaf right" />
-            <span className="tomato-body">
-              <span className="tomato-cheek left" />
-              <span className="tomato-cheek right" />
-              <span className="tomato-eye left" />
-              <span className="tomato-eye right" />
-              <span className="tomato-mouth" />
-              <span className="tomato-sparkle" />
-            </span>
-            <span className="tomato-scarf" />
-            <span className="tomato-arm left" />
-            <span className="tomato-arm right" />
-            <span className="tomato-foot left" />
-            <span className="tomato-foot right" />
+            <img className="mascot-image" src={mascotWalking ? '/mascot-walk.png' : '/mascot.png'} alt="" draggable={false} />
           </span>
         </button>
       </div>
 
       {agentOpen && (
         <aside className="agent-chat" aria-label="小茄聊天">
+          <div className="chat-mascot-mount" aria-hidden="true">
+            <img className="chat-mascot" src="/mascot-lean.png" alt="" draggable={false} />
+          </div>
           <div className="chat-head">
             <div>
-              <Bot size={18} />
               <strong>小茄</strong>
             </div>
             <button title="收起小茄" onClick={() => setAgentOpen(false)}>
@@ -1657,7 +2038,9 @@ function WorkspaceApp(account: AccountProps) {
 
         </>
       ) : (
-        activePage === 'TIME_MASTER' ? renderTimeMasterPage() : <>
+        activePage === 'TIME_MASTER' ? renderTimeMasterPage()
+          : activePage === 'REVIEW' ? <ReviewPage onAchievements={processAchievements} />
+            : <>
           <div className="study-focus-bar"><span>{timer?.activeTaskTitle ?? '今日专注'} · {modeLabels[displayMode]}</span><strong>{Math.floor(localRemaining / 60).toString().padStart(2, '0')}:{(localRemaining % 60).toString().padStart(2, '0')}</strong><button className="command" onClick={() => switchPage('HOME')}><Clock3 size={16} />回到番茄钟</button></div>
           <StudyRoom user={account.user} />
         </>
@@ -1719,6 +2102,14 @@ function WorkspaceApp(account: AccountProps) {
             <label className="toggle-row">
               <input type="checkbox" checked={settingsDraft.alarmRepeat} onChange={(event) => setSettingsDraft({ ...settingsDraft, alarmRepeat: event.target.checked })} />
               重复提醒
+            </label>
+            <label className="toggle-row">
+              <input type="checkbox" checked={settingsDraft.overtimeEnabled} onChange={(event) => setSettingsDraft({ ...settingsDraft, overtimeEnabled: event.target.checked })} />
+              加班模式（到点后继续计时，最多 60 分钟）
+            </label>
+            <label className="toggle-row">
+              <input type="checkbox" checked={settingsDraft.autoStartNext} onChange={(event) => setSettingsDraft({ ...settingsDraft, autoStartNext: event.target.checked })} />
+              自动接续下一段（番茄→休息→番茄）
             </label>
             <button className="command primary">
               <Check size={17} />

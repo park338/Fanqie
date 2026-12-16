@@ -13,6 +13,8 @@ export interface Settings {
   alarmRepeat: boolean;
   alarmVolume: number;
   theme: string;
+  overtimeEnabled: boolean;
+  autoStartNext: boolean;
 }
 
 export interface Task {
@@ -36,6 +38,7 @@ export interface TimerState {
   status: TimerRunStatus;
   totalSeconds: number;
   remainingSeconds: number;
+  overtimeSeconds?: number;
   sessionId: number | null;
   activeTaskId: number | null;
   activeTaskTitle: string | null;
@@ -89,6 +92,58 @@ export interface DailyStats {
 
 export interface StatsTrend {
   days: DailyStats[];
+}
+
+export type ReportRange = 'WEEK' | 'MONTH' | 'LAST30';
+
+export interface HourlyFocus {
+  hour: number;
+  focusMinutes: number;
+}
+
+export interface TaskEstimate {
+  id: number;
+  title: string;
+  estimatedPomodoros: number;
+  completedPomodoros: number;
+  done: boolean;
+  deviationPercent: number;
+}
+
+export interface StatsReport {
+  range: ReportRange;
+  from: string;
+  to: string;
+  completedPomodoros: number;
+  focusMinutes: number;
+  sessions: number;
+  interruptions: number;
+  activeDays: number;
+  bestHour: number;
+  bestHourMinutes: number;
+  tasksDone: number;
+  tasksTotal: number;
+  days: DailyStats[];
+  hours: HourlyFocus[];
+  tasks: TaskEstimate[];
+}
+
+export interface Achievement {
+  code: string;
+  title: string;
+  description: string;
+  category: 'focus' | 'streak' | 'habit' | 'ai' | 'social';
+  unlocked: boolean;
+  unlockedAt: string | null;
+  progress: number;
+  target: number;
+}
+
+export interface Achievements {
+  streakDays: number;
+  longestStreakDays: number;
+  totalPomodoros: number;
+  items: Achievement[];
 }
 
 export interface Interruption {

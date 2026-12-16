@@ -28,7 +28,9 @@ public final class ApiDtos {
             String alarmSound,
             boolean alarmRepeat,
             int alarmVolume,
-            String theme
+            String theme,
+            boolean overtimeEnabled,
+            boolean autoStartNext
     ) {
     }
 
@@ -41,8 +43,25 @@ public final class ApiDtos {
             @NotBlank @Size(max = 128) String alarmSound,
             boolean alarmRepeat,
             @Min(0) @Max(100) int alarmVolume,
-            @NotBlank @Size(max = 32) String theme
+            @NotBlank @Size(max = 32) String theme,
+            boolean overtimeEnabled,
+            boolean autoStartNext
     ) {
+        /** Backwards-compatible constructor: older callers keep the advanced modes off. */
+        public SettingsUpdateRequest(
+                int workMinutes,
+                int shortBreakMinutes,
+                int longBreakMinutes,
+                int longBreakInterval,
+                boolean notificationsEnabled,
+                String alarmSound,
+                boolean alarmRepeat,
+                int alarmVolume,
+                String theme
+        ) {
+            this(workMinutes, shortBreakMinutes, longBreakMinutes, longBreakInterval,
+                    notificationsEnabled, alarmSound, alarmRepeat, alarmVolume, theme, false, false);
+        }
     }
 
     public record TaskDto(
@@ -100,6 +119,7 @@ public final class ApiDtos {
             TimerRunStatus status,
             int totalSeconds,
             int remainingSeconds,
+            int overtimeSeconds,
             Long sessionId,
             Long activeTaskId,
             String activeTaskTitle,
@@ -191,6 +211,60 @@ public final class ApiDtos {
     }
 
     public record StatsTrendResponse(List<DailyStatsDto> days) {
+    }
+
+    /** One hour bucket of the daily focus rhythm; hour is 0-23 in server local time. */
+    public record HourlyFocusDto(int hour, int focusMinutes) {
+    }
+
+    /** Estimated vs actual pomodoros for one task, used by the review page. */
+    public record TaskEstimateDto(
+            Long id,
+            String title,
+            int estimatedPomodoros,
+            int completedPomodoros,
+            boolean done,
+            int deviationPercent
+    ) {
+    }
+
+    public record StatsReportResponse(
+            String range,
+            LocalDate from,
+            LocalDate to,
+            long completedPomodoros,
+            int focusMinutes,
+            long sessions,
+            long interruptions,
+            int activeDays,
+            int bestHour,
+            int bestHourMinutes,
+            long tasksDone,
+            long tasksTotal,
+            List<DailyStatsDto> days,
+            List<HourlyFocusDto> hours,
+            List<TaskEstimateDto> tasks
+    ) {
+    }
+
+    public record AchievementDto(
+            String code,
+            String title,
+            String description,
+            String category,
+            boolean unlocked,
+            LocalDateTime unlockedAt,
+            int progress,
+            int target
+    ) {
+    }
+
+    public record AchievementsResponse(
+            int streakDays,
+            int longestStreakDays,
+            long totalPomodoros,
+            List<AchievementDto> items
+    ) {
     }
 
     public record CreateInterruptionRequest(

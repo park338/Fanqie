@@ -1,16 +1,23 @@
 package cn.fanqie.pomodoro.agent;
 
 import cn.fanqie.pomodoro.config.DeepSeekProperties;
-import java.time.Duration;
+import cn.fanqie.pomodoro.service.ApiException;
 import java.util.List;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 @Component
 public class DeepSeekLlmClient implements LlmClient {
+    private static final Logger log = LoggerFactory.getLogger(DeepSeekLlmClient.class);
+
     private final DeepSeekProperties properties;
     private final RestClient restClient;
 
@@ -45,16 +52,21 @@ public class DeepSeekLlmClient implements LlmClient {
                 )
         );
         String baseUrl = properties.baseUrl().replaceAll("/+$", "");
-        String response = restClient.post()
-                .uri(baseUrl + "/chat/completions")
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + properties.apiKey())
-                .body(body)
-                .retrieve()
-                .body(String.class);
-        return response == null ? "{}" : response;
-    }
-
-    public Duration timeout() {
-        return Duration.ofSeconds(Math.max(5, properties.timeoutSeconds()));
+        try {
+            String response = restClient.post()
+                    .uri(baseUrl + "/chat/completions")
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + properties.apiKey())
+                    .body(body)
+                    .retrieve()
+                    .body(String.class);
+            return response == null ? "{}" : response;
+        } catch (ResourceAccessException ex) {
+            // Connect / read timeouts surface here; never let them reach the caller as a 500.
+            log.warn("DeepSeek 调用超时或连接失败: {}", ex.getMessage());
+            throw new ApiException(HttpStatus.GATEWAY_TIMEOUT, "小茄暂时连不上 DeepSeek，请稍后再试。");
+        } catch (RestClientException ex) {
+            log.warn("DeepSeek 调用失败: {}", ex.getMessage());
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "小茄暂时不可用，请稍后再试。");
+        }
     }
 }

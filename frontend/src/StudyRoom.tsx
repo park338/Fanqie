@@ -479,6 +479,7 @@ export default function StudyRoom({ user }: { user: AuthUser }) {
       put([message], key);
       setDrafts(values => values[key] === value ? { ...values, [key]: '' } : values);
       nearBottom.current = true;
+      window.dispatchEvent(new Event('fanqie:activity'));
     } catch (err) {
       if (mounted.current) setError((err as Error).message);
     } finally {

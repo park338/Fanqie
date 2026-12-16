@@ -38,18 +38,25 @@ public class SettingsService {
                 .orElseThrow(() -> new IllegalStateException("无法初始化用户设置"));
     }
 
+    /** Read-only lookup used by the sweeper, which runs without a request context. */
+    @Transactional(readOnly = true)
+    public java.util.Optional<SettingEntity> find(Long userId) {
+        return settings.findByUserId(userId);
+    }
+
     @Transactional
     public SettingsResponse update(SettingsUpdateRequest request) {
         SettingEntity entity = getOrCreate();
         entity.setWorkMinutes(request.workMinutes());
-        entity.setShortBreakMinutes(request.shortBreakMinutes());
-        entity.setLongBreakMinutes(request.longBreakMinutes());
+        entity.setShortBreakMinutes(request.shortBreakMinutes());        entity.setLongBreakMinutes(request.longBreakMinutes());
         entity.setLongBreakInterval(request.longBreakInterval());
         entity.setNotificationsEnabled(request.notificationsEnabled());
         entity.setAlarmSound(request.alarmSound().trim());
         entity.setAlarmRepeat(request.alarmRepeat());
         entity.setAlarmVolume(request.alarmVolume());
         entity.setTheme(request.theme().trim());
+        entity.setOvertimeEnabled(request.overtimeEnabled());
+        entity.setAutoStartNext(request.autoStartNext());
         entity.touch(now());
         return toDto(entity);
     }
@@ -72,7 +79,9 @@ public class SettingsService {
                 entity.getAlarmSound(),
                 entity.isAlarmRepeat(),
                 entity.getAlarmVolume(),
-                entity.getTheme()
+                entity.getTheme(),
+                entity.isOvertimeEnabled(),
+                entity.isAutoStartNext()
         );
     }
 

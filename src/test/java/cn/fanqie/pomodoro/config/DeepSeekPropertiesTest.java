@@ -24,6 +24,8 @@ class DeepSeekPropertiesTest {
                 .run(context -> {
                     DeepSeekProperties properties = context.getBean(DeepSeekProperties.class);
                     assertThat(properties.baseUrl()).isEqualTo("https://api.deepseek.com");
+                    assertThat(properties.timeoutSeconds()).isEqualTo(45);
+                    assertThat(properties.connectTimeoutSeconds()).isEqualTo(5);
                 });
     }
 

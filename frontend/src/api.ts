@@ -2,11 +2,14 @@ import type {
   AgentAdvice,
   AgentPlan,
   AgentPlanPreview,
+  Achievements,
   Interruption,
+  ReportRange,
   ScheduleItem,
   ScheduleInput,
   Settings,
   Stats,
+  StatsReport,
   StatsTrend,
   Task,
   TimerMode,
@@ -51,6 +54,27 @@ export async function request<T>(url: string, init?: RequestInit): Promise<T> {
   return response.json() as Promise<T>;
 }
 
+async function downloadCsv(range: ReportRange): Promise<void> {
+  const headers = new Headers();
+  headers.set('X-Fanqie-Tab', await currentTabId());
+  const response = await fetch(`/api/stats/report.csv?range=${range}`, {
+    credentials: 'include',
+    headers
+  });
+  if (!response.ok) {
+    throw new ApiError(`导出失败 (${response.status})`, response.status);
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = `fanqie-report-${range.toLowerCase()}.csv`;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
 export const api = {
   me: () => request<AuthUser>('/api/auth/me'),
   login: (input: { username: string; password: string }) => request<AuthUser>('/api/auth/login', { method: 'POST', body: JSON.stringify(input) }),
@@ -92,6 +116,9 @@ export const api = {
 
   stats: () => request<Stats>('/api/stats/today'),
   statsTrend: (days = 7) => request<StatsTrend>(`/api/stats/range?days=${days}`),
+  statsReport: (range: ReportRange) => request<StatsReport>(`/api/stats/report?range=${range}`),
+  achievements: () => request<Achievements>('/api/achievements'),
+  downloadReportCsv: (range: ReportRange) => downloadCsv(range),
   interruptionsToday: () => request<Interruption[]>('/api/interruptions/today'),
   recordInterruption: (note: string) =>
     request<Interruption>('/api/interruptions', { method: 'POST', body: JSON.stringify({ note }) }),

@@ -119,10 +119,24 @@ public class TaskService {
 
     @Transactional
     public void incrementActiveCompletedPomodoros() {
-        tasks.findByUserIdAndActiveTrue(currentUserId()).ifPresent(task -> {
-            task.setCompletedPomodoros(task.getCompletedPomodoros() + 1);
-            task.touch(now());
-        });
+        incrementPomodorosFor(currentUserId(), null);
+    }
+
+    /**
+     * Credits one finished pomodoro to the task recorded on the timer session
+     * (falling back to the active task). Works without a request context, so the
+     * background sweeper can settle timers whose browser was closed.
+     */
+    @Transactional
+    public void incrementPomodorosFor(Long userId, Long taskId) {
+        TaskEntity task = taskId == null
+                ? tasks.findByUserIdAndActiveTrue(userId).orElse(null)
+                : tasks.findById(taskId).filter(candidate -> candidate.getUser().getId().equals(userId)).orElse(null);
+        if (task == null) {
+            return;
+        }
+        task.setCompletedPomodoros(task.getCompletedPomodoros() + 1);
+        task.touch(now());
     }
 
     @Transactional(readOnly = true)

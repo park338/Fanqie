@@ -28,4 +28,10 @@ fanqie:
     api-key: ${DEEPSEEK_API_KEY:}
     model: ${DEEPSEEK_MODEL:deepseek-chat}
     timeout-seconds: ${FANQIE_AGENT_TIMEOUT_SECONDS:45}
+    connect-timeout-seconds: ${FANQIE_AGENT_CONNECT_TIMEOUT_SECONDS:5}
     mock-response: ${FANQIE_AGENT_MOCK_RESPONSE:}
+  timer:
+    # 到点未结束的番茄由后台扫描结算，关闭页面也不会漏记
+    sweep-interval-ms: ${FANQIE_TIMER_SWEEP_INTERVAL_MS:30000}
+    sweep-initial-delay-ms: ${FANQIE_TIMER_SWEEP_INITIAL_DELAY_MS:15000}
+

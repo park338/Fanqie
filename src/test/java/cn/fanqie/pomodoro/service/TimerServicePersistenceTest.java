@@ -2,6 +2,8 @@ package cn.fanqie.pomodoro.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -43,7 +45,15 @@ class TimerServicePersistenceTest extends LoggedInTest {
         when(settings.getOrCreate()).thenReturn(defaults);
         when(settings.durationSeconds(defaults, TimerMode.POMODORO)).thenReturn(25 * 60);
         when(stats.completedPomodorosToday()).thenReturn(0L);
+        when(stats.completedPomodorosToday(1L)).thenReturn(0L);
         when(timerStates.findByUserId(1L)).thenAnswer(invocation -> Optional.ofNullable(stateStore.get()));
+        when(timerStates.findLockedByUserId(1L)).thenAnswer(invocation -> Optional.ofNullable(stateStore.get()));
+        when(timerStates.insertInitialIfAbsent(anyLong(), anyString(), anyString(), anyInt(), any()))
+                .thenAnswer(invocation -> {
+                    stateStore.set(TimerStateEntity.initialFor(testUser, TimerMode.POMODORO, 25 * 60,
+                            java.time.LocalDateTime.now(clock)));
+                    return 1;
+                });
         when(timerStates.save(any(TimerStateEntity.class))).thenAnswer(invocation -> {
             TimerStateEntity entity = invocation.getArgument(0);
             stateStore.set(entity);

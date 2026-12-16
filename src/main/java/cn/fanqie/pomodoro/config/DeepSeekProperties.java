@@ -9,6 +9,7 @@ public record DeepSeekProperties(
         String apiKey,
         String model,
         int timeoutSeconds,
+        int connectTimeoutSeconds,
         String mockResponse
 ) {
     public DeepSeekProperties {
@@ -16,6 +17,7 @@ public record DeepSeekProperties(
         apiKey = apiKey == null ? "" : apiKey;
         model = StringUtils.hasText(model) ? model : "deepseek-chat";
         timeoutSeconds = timeoutSeconds > 0 ? timeoutSeconds : 45;
+        connectTimeoutSeconds = connectTimeoutSeconds > 0 ? connectTimeoutSeconds : 5;
         mockResponse = mockResponse == null ? "" : mockResponse;
     }
 }

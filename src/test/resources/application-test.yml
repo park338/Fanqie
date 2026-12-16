@@ -10,3 +10,7 @@ spring:
 fanqie:
   agent:
     api-key: ""
+  timer:
+    # 测试里手动调用 TimerService.settleExpired，避免后台线程干扰断言
+    sweep-interval-ms: 3600000
+    sweep-initial-delay-ms: 3600000
