@@ -5,3 +5,4 @@
 - 2026-12-31 15:08 Added a short note about the deployment steps.
 - 2026-12-31 22:20 Removed a stale comment left over from earlier work.
 - 2026-12-31 22:20 Removed a stale comment left over from earlier work.
+- 2026-12-31 22:20 Aligned the comments with the current behaviour.
