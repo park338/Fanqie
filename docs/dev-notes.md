@@ -1,3 +1,4 @@
 # Dev notes
 
 - 2026-12-31 15:05 Added a short note about the deployment steps.
+- 2026-12-31 15:05 Clarified module notes for the study room screens.
