@@ -11,3 +11,4 @@
 - 2027-01-01 21:59 Minor comment cleanup in the project documentation.
 - 2027-01-01 22:24 Tidied inline comments around the timer flow.
 - 2027-01-01 22:24 Refreshed development notes after a quick review.
+- 2027-01-01 22:24 Aligned the comments with the current behaviour.
