@@ -16,3 +16,4 @@
 - 2027-01-01 22:24 Aligned the comments with the current behaviour.
 - 2027-01-01 22:24 Removed a stale comment left over from earlier work.
 - 2027-01-01 22:24 Minor comment cleanup in the project documentation.
+- 2027-01-01 22:24 Minor comment cleanup in the project documentation.
