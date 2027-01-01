@@ -8,3 +8,4 @@
 - 2026-12-31 22:20 Aligned the comments with the current behaviour.
 - 2026-12-31 22:20 Added a short note about the deployment steps.
 - 2026-12-31 22:20 Tidied inline comments around the timer flow.
+- 2027-01-01 21:59 Minor comment cleanup in the project documentation.
