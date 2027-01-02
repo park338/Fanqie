@@ -26,3 +26,4 @@
 - 2027-01-02 19:02 Tidied inline comments around the timer flow.
 - 2027-01-02 22:15 Tidied inline comments around the timer flow.
 - 2027-01-02 22:15 Removed a stale comment left over from earlier work.
+- 2027-01-02 22:15 Clarified module notes for the study room screens.
