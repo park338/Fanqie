@@ -22,3 +22,4 @@
 - 2027-01-02 12:02 Refreshed development notes after a quick review.
 - 2027-01-02 13:11 Aligned the comments with the current behaviour.
 - 2027-01-02 14:28 Added a short note about the deployment steps.
+- 2027-01-02 17:10 Added a short note about the deployment steps.
