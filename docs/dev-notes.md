@@ -23,3 +23,4 @@
 - 2027-01-02 13:11 Aligned the comments with the current behaviour.
 - 2027-01-02 14:28 Added a short note about the deployment steps.
 - 2027-01-02 17:10 Added a short note about the deployment steps.
+- 2027-01-02 19:02 Tidied inline comments around the timer flow.
