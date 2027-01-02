@@ -18,3 +18,4 @@
 - 2027-01-01 22:24 Minor comment cleanup in the project documentation.
 - 2027-01-01 22:24 Minor comment cleanup in the project documentation.
 - 2027-01-01 22:24 Added a short note about the deployment steps.
+- 2027-01-02 11:18 Aligned the comments with the current behaviour.
